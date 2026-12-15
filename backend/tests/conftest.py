@@ -7,6 +7,7 @@ import shutil
 import tempfile
 import uuid
 import pytest
+from pathlib import Path
 from datetime import datetime
 from unittest.mock import MagicMock
 
@@ -17,11 +18,58 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 @pytest.fixture(autouse=True)
 def _isolate_test_env(monkeypatch):
     """
-    每个测试用例使用独立的临时 SQLite 数据库，避免测试间互相污染。
-    同时 mock 掉队列管理器，阻止后台线程启动。
+    每个测试用例使用独立的临时目录（DB、config.json、prompt.json、downloads、transcripts），
+    避免污染真实 data/ 目录，并 mock 队列管理器阻止后台线程启动。
     """
     tmp_dir = tempfile.mkdtemp(prefix="whisperme_test_")
-    test_db_path = os.path.join(tmp_dir, "test_whisperMe.db")
+    tmp_path = Path(tmp_dir)
+    test_db_path = str(tmp_path / "test_whisperMe.db")
+    test_config_path = tmp_path / "config.json"
+    test_prompt_path = tmp_path / "prompt.json"
+    test_downloads = tmp_path / "downloads"
+    test_transcripts = tmp_path / "transcripts"
+    test_temp = tmp_path / "temp_sandbox"
+    for d in (test_downloads, test_transcripts, test_temp):
+        d.mkdir(parents=True, exist_ok=True)
+
+    import app.config as cfg_mod
+    fresh_cfg = cfg_mod.AppConfigModel().model_dump()
+    test_config_path.write_text(
+        __import__("json").dumps(fresh_cfg, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(cfg_mod, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(cfg_mod, "CONFIG_FILE_PATH", test_config_path)
+    monkeypatch.setattr(cfg_mod, "DOWNLOADS_DIR", test_downloads)
+    monkeypatch.setattr(cfg_mod, "TRANSCRIPTS_DIR", test_transcripts)
+    monkeypatch.setattr(cfg_mod, "TEMP_SANDBOX_DIR", test_temp)
+    monkeypatch.setattr(cfg_mod, "SHORT_DOWNLOADS_DIR", str(test_downloads))
+    monkeypatch.setattr(cfg_mod, "SHORT_TRANSCRIPTS_DIR", str(test_transcripts))
+    monkeypatch.setattr(cfg_mod, "SHORT_TEMP_DIR", str(test_temp))
+    monkeypatch.setattr(cfg_mod, "config", fresh_cfg)
+
+    for mod_name in [
+        "app.routers.config",
+        "app.routers.tasks",
+        "app.routers.system",
+        "app.core.downloader",
+        "app.core.pipeline",
+        "app.core.summarizer",
+        "app.core.llm_utils",
+        "app.core.speaker",
+        "app.database.repositories.task_repository",
+    ]:
+        mod = sys.modules.get(mod_name)
+        if mod is not None:
+            if hasattr(mod, "config"):
+                monkeypatch.setattr(mod, "config", fresh_cfg)
+            if hasattr(mod, "SHORT_DOWNLOADS_DIR"):
+                monkeypatch.setattr(mod, "SHORT_DOWNLOADS_DIR", str(test_downloads))
+            if hasattr(mod, "SHORT_TRANSCRIPTS_DIR"):
+                monkeypatch.setattr(mod, "SHORT_TRANSCRIPTS_DIR", str(test_transcripts))
+
+    import app.core.prompt_manager as pm_mod
+    monkeypatch.setattr(pm_mod, "PROMPT_FILE", test_prompt_path)
 
     import app.database.core as db_core
     monkeypatch.setattr(db_core, "DB_FILE_PATH", test_db_path)
@@ -30,7 +78,7 @@ def _isolate_test_env(monkeypatch):
     monkeypatch.setattr(db_module, "db", test_db)
 
     # 替换所有直接 import db 的模块
-    for mod_name in ["app.main", "app.routers.tasks", "app.routers.boards", "app.services.board_service", "app.services.task_service"]:
+    for mod_name in ["app.main", "app.routers.tasks", "app.routers.system"]:
         mod = sys.modules.get(mod_name)
         if mod and hasattr(mod, "db"):
             monkeypatch.setattr(mod, "db", test_db)
@@ -42,11 +90,9 @@ def _isolate_test_env(monkeypatch):
     mock_qm.start = MagicMock()
     mock_qm.get_queue_position = MagicMock(return_value=-1)
     mock_qm.get_current_task_id = MagicMock(return_value=None)
-    mock_qm.task_queue = MagicMock()
-    mock_qm.task_queue.qsize = MagicMock(return_value=0)
     monkeypatch.setattr(qm_module, "queue_manager", mock_qm)
 
-    for mod_name in ["app.main", "app.routers.tasks"]:
+    for mod_name in ["app.main", "app.routers.tasks", "app.routers.system"]:
         mod = sys.modules.get(mod_name)
         if mod and hasattr(mod, "queue_manager"):
             monkeypatch.setattr(mod, "queue_manager", mock_qm)

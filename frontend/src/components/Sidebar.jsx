@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Library, Sliders, Settings, Cpu, Bell } from "lucide-react";
 import { useConfigStore } from "../store/configStore.js";
 import { useTranslation } from "../contexts/I18nContext";
@@ -6,8 +6,6 @@ import { useTranslation } from "../contexts/I18nContext";
 export default function Sidebar({
   currentTab,
   onTabChange,
-  onNewSessionTrigger,
-  onShowLogsTrigger,
   versionInfo,
   isConfigInvalid
 }) {

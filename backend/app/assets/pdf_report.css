@@ -1,0 +1,474 @@
+@page {
+  size: A4 portrait;
+  margin: 18mm 16mm 20mm 16mm;
+  @bottom-left {
+    content: "__DOC_TITLE__";
+    font-size: 8.5pt;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    color: #64748B;
+    border-top: 1px solid #E2E8F0;
+    padding-top: 6px;
+  }
+  @bottom-right {
+    content: "第 " counter(page) " 页 / 共 " counter(pages) " 页";
+    font-size: 8.5pt;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    color: #64748B;
+    border-top: 1px solid #E2E8F0;
+    padding-top: 6px;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  background-color: #FFFFFF;
+  color: #1E293B;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "WenQuanYi Micro Hei", sans-serif;
+  font-size: 12.5px;
+  line-height: 1.6;
+  -webkit-print-color-adjust: exact !important;
+  print-color-adjust: exact !important;
+}
+
+/* 1. Hero Header Banner: Deep navy background (#1A365D), category pill, white bold title, metadata row with vertical bar dividers */
+.hero-banner {
+  background: #1A365D;
+  background: linear-gradient(135deg, #1A365D 0%, #1E3A8A 100%);
+  border-radius: 10px;
+  padding: 24px 28px;
+  margin-bottom: 24px;
+  color: #FFFFFF;
+  page-break-inside: avoid;
+  box-shadow: 0 4px 12px rgba(26, 54, 93, 0.12);
+}
+
+.hero-banner .category-pill {
+  display: inline-block;
+  background: rgba(255, 255, 255, 0.18);
+  color: #E2E8F0;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 12px;
+  border-radius: 9999px;
+  letter-spacing: 0.5px;
+  margin-bottom: 12px;
+}
+
+.hero-banner .hero-title {
+  color: #FFFFFF !important;
+  font-size: 21px;
+  font-weight: 700;
+  line-height: 1.35;
+  margin: 0 0 14px 0;
+  letter-spacing: -0.2px;
+}
+
+.hero-banner .metadata-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  font-size: 11.5px;
+  color: #CBD5E1;
+}
+
+.hero-banner .metadata-row .meta-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.hero-banner .metadata-row .divider {
+  margin: 0 8px;
+  color: rgba(255, 255, 255, 0.35);
+  font-weight: 300;
+}
+
+/* 2. Section Title: Bold dark text (#1E293B) with 4px bright blue left accent bar (#2563EB) */
+h2, .section-title {
+  color: #1E293B;
+  font-size: 16px;
+  font-weight: 700;
+  border-left: 4px solid #2563EB;
+  padding-left: 11px;
+  margin-top: 24px;
+  margin-bottom: 12px;
+  line-height: 1.4;
+  page-break-after: avoid;
+}
+
+h3, .subsection-title {
+  color: #1D4ED8;
+  font-size: 13.5px;
+  font-weight: 600;
+  margin-top: 16px;
+  margin-bottom: 8px;
+  line-height: 1.4;
+  page-break-after: avoid;
+}
+
+h4 {
+  color: #334155;
+  font-size: 12.5px;
+  font-weight: 600;
+  margin-top: 12px;
+  margin-bottom: 6px;
+  page-break-after: avoid;
+}
+
+p {
+  margin-top: 4px;
+  margin-bottom: 8px;
+  line-height: 1.6;
+}
+
+ul, ol {
+  margin-top: 4px;
+  margin-bottom: 8px;
+  padding-left: 20px;
+}
+
+li {
+  margin-bottom: 4px;
+  line-height: 1.55;
+}
+
+/* 3. Core concept section with 3-column insight grid cards (soft light blue #F0F7FF, border #DBEAFE, bold blue title #1D4ED8) */
+.insight-block {
+  margin: 16px 0 20px 0;
+  page-break-inside: avoid;
+}
+
+.insight-block-header {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #1E3A8A;
+  margin-bottom: 10px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.insight-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  margin: 10px 0 16px 0;
+  page-break-inside: avoid;
+}
+
+.insight-card {
+  background-color: #F0F7FF;
+  border: 1px solid #DBEAFE;
+  border-radius: 8px;
+  padding: 14px 15px;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
+}
+
+.insight-card .card-title,
+.insight-card-title {
+  color: #1D4ED8;
+  font-weight: 700;
+  font-size: 13px;
+  margin-bottom: 6px;
+  line-height: 1.4;
+}
+
+.insight-card .card-body,
+.insight-card-body {
+  color: #334155;
+  font-size: 11.5px;
+  line-height: 1.55;
+}
+
+.insight-card .card-body ul {
+  margin: 2px 0;
+  padding-left: 16px;
+}
+
+/* 4. Multi-tier zebra table: Deep navy header (#1E3A8A), alternating white/#F8FAFC rows, colored badges for salary/tier column (blue 10-40w, amber 50-70w, red 80-100w), monospace timestamps */
+table, .zebra-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 14px 0 18px 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+  page-break-inside: auto;
+}
+
+tr {
+  page-break-inside: avoid;
+}
+
+thead th {
+  background-color: #1E3A8A !important;
+  color: #FFFFFF !important;
+  font-weight: 600;
+  text-align: left;
+  padding: 8px 10px;
+  border: 1px solid #1E3A8A;
+  font-size: 11.5px;
+}
+
+tbody tr:nth-child(odd) {
+  background-color: #FFFFFF;
+}
+
+tbody tr:nth-child(even) {
+  background-color: #F8FAFC;
+}
+
+tbody td {
+  padding: 8px 10px;
+  border-bottom: 1px solid #E2E8F0;
+  border-left: 1px solid #F1F5F9;
+  border-right: 1px solid #F1F5F9;
+  vertical-align: top;
+  color: #334155;
+}
+
+/* Colored badges for salary/tier column */
+.tier-badge {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 9999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.tier-badge-blue {
+  background-color: #EFF6FF;
+  color: #1D4ED8;
+  border: 1px solid #BFDBFE;
+}
+
+.tier-badge-amber {
+  background-color: #FFFBEB;
+  color: #B45309;
+  border: 1px solid #FDE68A;
+}
+
+.tier-badge-red {
+  background-color: #FEF2F2;
+  color: #B91C1C;
+  border: 1px solid #FECACA;
+}
+
+/* Monospace timestamps */
+.timestamp, .mono-time {
+  font-family: 'Consolas', 'Courier New', monospace;
+  font-size: 10.5px;
+  color: #475569;
+  background-color: #F1F5F9;
+  border: 1px solid #E2E8F0;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* 5. Vertical progression card stack with light borders (#E2E8F0) */
+.progression-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 12px 0 16px 0;
+}
+
+.progression-card {
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 8px;
+  padding: 12px 16px;
+  page-break-inside: avoid;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
+}
+
+.progression-card.accent-blue {
+  border-left: 4px solid #2563EB;
+}
+
+.progression-card.accent-amber {
+  border-left: 4px solid #D97706;
+}
+
+.progression-card.accent-red {
+  border-left: 4px solid #DC2626;
+}
+
+.progression-card-title {
+  font-weight: 700;
+  font-size: 13px;
+  color: #0F172A;
+  margin-bottom: 6px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.progression-card-body {
+  font-size: 11.5px;
+  color: #334155;
+  line-height: 1.5;
+}
+
+.progression-card-body ul {
+  margin: 2px 0;
+  padding-left: 18px;
+}
+
+/* 6. Bottom warning/caution callout box: warm amber background (#FFFBEB), border #FDE68A, amber/brown bold title (#92400E) */
+.callout-box, .callout-warning {
+  background-color: #FFFBEB;
+  border: 1px solid #FDE68A;
+  border-left: 4px solid #F59E0B;
+  border-radius: 8px;
+  padding: 12px 16px;
+  margin: 14px 0;
+  page-break-inside: avoid;
+}
+
+.callout-title {
+  color: #92400E;
+  font-weight: 700;
+  font-size: 13px;
+  margin-bottom: 6px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.callout-body {
+  color: #78350F;
+  font-size: 11.5px;
+  line-height: 1.55;
+}
+
+.callout-body p {
+  color: #78350F;
+}
+
+/* 4-column Package breakdown grid inside warning box */
+.package-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin: 10px 0;
+}
+
+.package-card {
+  background: #FFFFFF;
+  border: 1px solid #FDE68A;
+  border-radius: 6px;
+  padding: 10px;
+  text-align: center;
+}
+
+.package-card-title {
+  font-weight: 700;
+  font-size: 12px;
+  color: #92400E;
+  margin-bottom: 4px;
+}
+
+.package-card-desc {
+  font-size: 10.5px;
+  color: #B45309;
+  margin-bottom: 4px;
+}
+
+.package-card-tag {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: #FEF3C7;
+  color: #92400E;
+  display: inline-block;
+}
+
+/* Transcript styling */
+.transcript-container {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 14px;
+}
+
+.transcript-item {
+  background: #FFFFFF;
+  border: 1px solid #F1F5F9;
+  border-radius: 6px;
+  padding: 8px 12px;
+  page-break-inside: avoid;
+}
+
+.transcript-item:nth-child(even) {
+  background-color: #F8FAFC;
+}
+
+.transcript-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.speaker-name {
+  font-weight: 700;
+  color: #1E3A8A;
+  font-size: 12px;
+}
+
+.transcript-text {
+  font-size: 12px;
+  color: #1E293B;
+  line-height: 1.55;
+}
+
+blockquote {
+  border-left: 3px solid #2563EB;
+  background-color: #F8FAFC;
+  margin: 10px 0;
+  padding: 8px 14px;
+  color: #475569;
+  font-style: italic;
+  border-radius: 0 6px 6px 0;
+}
+
+hr {
+  border: none;
+  border-top: 1px solid #E2E8F0;
+  margin: 18px 0;
+}
+
+code {
+  font-family: 'Consolas', 'Courier New', monospace;
+  background-color: #F1F5F9;
+  color: #0F172A;
+  padding: 1px 4px;
+  border-radius: 3px;
+  font-size: 11px;
+}
+
+pre {
+  background-color: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  border-left: 3px solid #2563EB;
+  padding: 10px 14px;
+  border-radius: 6px;
+  overflow-x: auto;
+  font-family: 'Consolas', 'Courier New', monospace;
+  font-size: 11px;
+  line-height: 1.45;
+  color: #334155;
+  page-break-inside: avoid;
+}

@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect } from 'react';
+import { createContext, useContext, useEffect } from 'react';
 import { useConfigStore } from '../store/configStore.js';
 
 const I18nContext = createContext();

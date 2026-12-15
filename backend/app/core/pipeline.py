@@ -1,22 +1,24 @@
+import gc
 import os
-import time
+import sys
 import threading
+import time
 import traceback
-import urllib.parse
-from app.config import config, HF_TOKEN
-from app.database import db
-from app.core.downloader import PodcastDownloader
-from app.core.transcriber import PodcastTranscriber
-from app.core.summarizer import PodcastSummarizer
-from app.core.speaker import auto_rename_speakers, apply_interjection_labels
-from app.core.notifier import notifier
+import app.config as app_config
+from app.config import config
 from app.core import logger
+from app.core.downloader import PodcastDownloader
+from app.core.notifier import notifier
+from app.core.speaker import auto_rename_speakers
+from app.core.summarizer import PodcastSummarizer
+from app.core.transcriber import PodcastTranscriber
+from app.database import db
 
 print = logger.info
-
 downloader = PodcastDownloader()
 transcriber = PodcastTranscriber()
 summarizer = PodcastSummarizer()
+
 
 def check_cancelled(task_id: str) -> dict:
     task = db.get_task(task_id)
@@ -26,366 +28,160 @@ def check_cancelled(task_id: str) -> dict:
 
 
 def _progress_heartbeat(task_id: str, wav_path: str, stop_event, start_pct: float = 60.0, end_pct: float = 74.0):
-    """
-    本地 ASR 进度心跳（估算值）。
-
-    本地 FunASR/Whisper 是整段一次性推理，推理过程中没有任何进度钩子，
-    因此进度条会长时间停在 60% 不动，容易被误认为任务卡死。
-    这里按音频时长估算转录耗时，平滑推进进度；转录真正结束后由主流程接管，
-    心跳上限刻意压在 end_pct，不会越过真实流程写入的进度。
-    """
     try:
         import wave as _wave
         with _wave.open(wav_path, "rb") as w:
             total_sec = w.getnframes() / float(w.getframerate())
     except Exception:
         return
-
     if total_sec <= 0:
         return
-
-    # FunASR Paraformer 实测约 60x 实时，这里取 50x 保守估算，
-    # 避免进度跑得比真实完成还快（否则会在上限处静止等太久）。
-    est_seconds = max(total_sec / 50.0, 5.0)
-    t0 = time.time()
+    est_seconds, t0 = max(total_sec / 50.0, 5.0), time.time()
     while not stop_event.wait(2.0):
         frac = min((time.time() - t0) / est_seconds, 1.0)
-        pct = round(start_pct + (end_pct - start_pct) * frac, 1)
         try:
-            db.update_task_field(task_id, progress=pct)
+            db.update_progress_monotonic(task_id, round(start_pct + (end_pct - start_pct) * frac, 1))
         except Exception:
             pass
 
 
 def run_podcast_pipeline(task_id: str, url: str):
-    """
-    完整的本地播客处理异步流水线
-    """
-    local_mp3 = None
-    standardized_wav = None
-    pipeline_start_time = time.time()
-    timing_stats = {}
-    
+    local_mp3 = standardized_wav = None
     try:
-        # Step 0: 物理安全校验，如果任务被中途从数据库删除，立即跳过执行
         task = check_cancelled(task_id)
-
-        # Step 0.8: ASR 断点续传/跳过检查
-        # 增量写入后，转录中也会有段落。只有段落+完整transcript同时存在才跳过
-        existing_paragraphs = db.get_paragraphs_by_podcast(task_id)
-        has_full_transcript = bool(task.get("transcript"))
-        if existing_paragraphs and len(existing_paragraphs) > 0 and has_full_transcript:
-            print(f"🎯 [LOG] 检测到数据库中任务 {task_id} 已有历史转录段落 ({len(existing_paragraphs)} 段)，直接跳过下载与 ASR 转录，进入 AI 总结重算阶段。")
-            db.update_task_field(task_id, status="summarizing", progress=80.0)
-            
-            task_metadata = task.get("metadata") or {
-                "title": task.get("title") or "未命名任务",
-                "podcast_name": task.get("podcast_name") or "本地导入",
-                "image_url": task.get("image_url") or "",
-                "like_count": 0,
-                "comment_count": 0,
-                "shownotes": "",
-                "comments": []
-            }
-            merged_transcript = task.get("transcript") or []
-            
+        existing_paras = db.get_paragraphs_by_podcast(task_id)
+        has_full = bool(task.get("transcript"))
+        if existing_paras and has_full:
+            db.update_task_field(task_id, status="summarizing", progress=80.0, return_row=False)
+            meta = task.get("metadata") or {"title": task.get("title") or "未命名任务", "podcast_name": task.get("podcast_name") or "本地导入", "image_url": task.get("image_url") or "", "like_count": 0, "comment_count": 0, "shownotes": "", "comments": []}
             check_cancelled(task_id)
-            task_summary_mode = task.get("summary_mode", "local")
-            t_summary_start = time.time()
-            summary_report = summarizer.summarize(task_metadata, merged_transcript, summary_mode=task_summary_mode)
-            db.update_task_field(task_id, summary=summary_report, progress=95.0)
-
+            rep = summarizer.summarize(meta, task.get("transcript") or [], summary_mode=task.get("summary_mode", "local"))
+            db.update_task_field(task_id, summary=rep, progress=95.0, return_row=False)
             check_cancelled(task_id)
-            db.update_task_field(task_id, status="completed", progress=100.0)
-
-            notifier.send_desktop_notification(
-                title="播客 AI 总结生成完成！",
-                message=f"《{task_metadata['title']}》已重新总结成功。"
-            )
+            db.update_task_field(task_id, status="completed", progress=100.0, return_row=False)
+            notifier.send_desktop_notification(title="播客 AI 总结生成完成！", message=f"《{meta['title']}》已重新总结成功。")
             return
 
-        # 清理不完整的增量段落（上次转录中途崩溃留下的）
-        if existing_paragraphs and len(existing_paragraphs) > 0 and not has_full_transcript:
-            print(f"🧹 [LOG] 检测到 {len(existing_paragraphs)} 条残留段落（无完整转录），清理后重新开始。")
+        if existing_paras and not has_full:
             db.delete_paragraphs_by_podcast(task_id)
 
-        # Step 1: 下载音频与获取元数据
-        db.update_task_field(task_id, status="downloading", progress=10.0)
-        
-        def download_progress_callback(percent):
-            # 实时检查任务是否已被删除或手动取消
+        db.update_task_field(task_id, status="downloading", progress=10.0, return_row=False)
+
+        def dl_cb(pct):
             check_cancelled(task_id)
-            # 将下载进度 (0-100) 映射到数据库任务 progress 字段 (10-30)
-            mapped_progress = 10.0 + (percent / 100.0) * 20.0
-            db.update_task_field(task_id, progress=round(mapped_progress, 1))
-            
-        t_download_start = time.time()
-        local_mp3, metadata = downloader.download_url_audio(url, progress_callback=download_progress_callback)
-        timing_stats['音频下载'] = time.time() - t_download_start
-        
-        # 双重检查
-        check_cancelled(task_id)
-            
-        metadata["enable_speaker_inference"] = config.get("enable_speaker_inference", True)
-        
-        # 将解析到的播客元数据回写数据库
-        db.update_task_field(
-            task_id, 
-            title=metadata["title"], 
-            podcast_name=metadata["podcast_name"],
-            image_url=metadata.get("image_url", ""),
-            metadata=metadata,
-            progress=30.0
-        )
+            db.update_progress_monotonic(task_id, round(10.0 + (pct / 100.0) * 20.0, 1))
 
-        # 立即注册音频播放路径，让用户可以边听边等
+        local_mp3, metadata = downloader.download_url_audio(url, progress_callback=dl_cb)
         check_cancelled(task_id)
-        audio_filename = os.path.basename(local_mp3)
-        db.update_task_field(task_id, audio_url=f"/audio/{audio_filename}", progress=32.0)
+        enable_spk = config.get("enable_speaker_inference", True)
+        metadata["enable_speaker_inference"] = enable_spk
+        db.update_task_field(task_id, title=metadata["title"], podcast_name=metadata["podcast_name"], image_url=metadata.get("image_url", ""), metadata=metadata, audio_url=f"/audio/{os.path.basename(local_mp3)}", progress=32.0, return_row=False)
 
-        # 检查是否可以跳过 WAV 预处理
-        enable_speaker_inference = config.get("enable_speaker_inference", True)
-        skip_wav = False
         asr_mode = task.get("asr_mode", "local")
-        if not enable_speaker_inference and asr_mode == "online":
-            from app.core.asr_providers import get_provider
-            provider_name = config.get("online_asr_provider", "mimo")
+        skip_wav = False
+        if not enable_spk and asr_mode == "online":
             try:
-                provider = get_provider(provider_name)
-                if getattr(provider, "supports_native_timestamps", False):
-                    skip_wav = True
+                from app.core.asr_providers import get_provider
+                skip_wav = bool(getattr(get_provider(config.get("online_asr_provider", "mimo")), "supports_native_timestamps", False))
             except Exception:
                 pass
 
-        # Step 2: 音频格式预处理（16kHz Mono WAV）
         check_cancelled(task_id)
-        db.update_task_field(task_id, status="transcribing", progress=40.0)
-        t_preprocess_start = time.time()
-        if skip_wav:
-            pass
-            standardized_wav = local_mp3
-        else:
-            standardized_wav = downloader.preprocess_audio(local_mp3)
-        timing_stats['音频预处理'] = time.time() - t_preprocess_start
+        db.update_task_field(task_id, status="transcribing", progress=40.0, return_row=False)
+        standardized_wav = None if skip_wav else downloader.preprocess_audio(local_mp3)
 
-        # Step 3: PyAnnote 声纹分割与特征提取
         check_cancelled(task_id)
-        t_diarization_start = time.time()
-        speaker_embeddings = {}
-        if config.get("enable_speaker_inference", True):
-            db.update_task_field(task_id, status="diarizing", progress=45.0)
+        speaker_embeddings, diar_data = {}, []
+        if enable_spk and standardized_wav:
+            db.update_task_field(task_id, status="diarizing", progress=45.0, return_row=False)
             diar_data, speaker_embeddings = transcriber.run_diarization_and_embedding(standardized_wav)
-        else:
-            diar_data = []
-        timing_stats['声纹分割与特征'] = time.time() - t_diarization_start
+        if enable_spk and not diar_data and (not app_config.HF_TOKEN or len(app_config.HF_TOKEN) < 30):
+            db.update_task_field(task_id, hf_token_missing=True, return_row=False)
 
-        # 如果 HF Token 缺失/无效，标记到 task metadata 供前端展示
-        if not diar_data and (not HF_TOKEN or len(HF_TOKEN) < 30) and config.get("enable_speaker_inference", True):
-            db.update_task_field(task_id, hf_token_missing=True)
-
-        db.update_task_field(task_id, status="transcribing", progress=60.0)
-
-        # Step 4: Whisper 语音识别与时间轴交叉合并
+        db.update_task_field(task_id, status="transcribing", progress=60.0, return_row=False)
         check_cancelled(task_id)
+        para_cnt = [0]
 
-        def progress_callback(current_progress):
-            check_cancelled(task_id)
-            db.update_task_field(task_id, progress=current_progress)
-
-        # 增量段落写入回调（仅处理新区段，最终兜底做全量重聚类）
-        paragraph_count = [0]  # 用 list 包装，在闭包内可修改
-
-        def on_segment_batch(new_segments):
-            """每 10 个段落触发一次，增量写入数据库（仅新段落）"""
-            nonlocal paragraph_count
+        def on_batch(segs):
             try:
-                paragraphs = transcriber.cluster_segments_to_paragraphs(
-                    task_id, new_segments, id_offset=paragraph_count[0]
-                )
-                db.add_paragraphs(paragraphs)
-                paragraph_count[0] += len(paragraphs)
-            except Exception as batch_ex:
+                ps = transcriber.cluster_segments_to_paragraphs(task_id, segs, id_offset=para_cnt[0], enable_llm_sewing=False)
+                db.add_paragraphs(ps)
+                para_cnt[0] += len(ps)
+            except Exception:
                 pass
 
-        asr_mode = task.get("asr_mode", "local")
-        t_transcribe_start = time.time()
-        # For local ASR (FunASR/Whisper), always use 16kHz standardized WAV to avoid timestamp stretching.
-        # For online ASR, use local_mp3 to reduce upload payload.
-        audio_to_transcribe = standardized_wav if asr_mode == "local" else local_mp3
-
-        # 本地 ASR 整段一次性推理、无进度钩子，用心跳线程平滑推进进度条（避免长时间停在 60%）。
-        # 在线 ASR 走分片上传，provider 会回报真实进度，无需心跳。
-        heartbeat_stop = threading.Event()
+        hb_stop = threading.Event()
         if asr_mode == "local" and standardized_wav:
-            threading.Thread(
-                target=_progress_heartbeat,
-                args=(task_id, standardized_wav, heartbeat_stop),
-                daemon=True
-            ).start()
-
+            threading.Thread(target=_progress_heartbeat, args=(task_id, standardized_wav, hb_stop), daemon=True).start()
         try:
-            merged_transcript = transcriber.transcribe_and_merge(
-                audio_to_transcribe,
+            merged = transcriber.transcribe_and_merge(
+                standardized_wav if asr_mode == "local" else local_mp3,
                 diar_data,
-                progress_callback=progress_callback,
+                progress_callback=lambda p: (check_cancelled(task_id), db.update_progress_monotonic(task_id, p)),
                 asr_mode=asr_mode,
-                on_segment_batch=on_segment_batch
+                on_segment_batch=on_batch,
             )
         finally:
-            heartbeat_stop.set()
-        timing_stats['语音识别转录'] = time.time() - t_transcribe_start
-        db.update_task_field(task_id, transcript=merged_transcript, progress=75.0)
+            hb_stop.set()
 
-        # Step 4.2: 最终段落聚合（兜底，确保完整性）
+        db.update_task_field(task_id, transcript=merged, progress=75.0, return_row=False)
         try:
-            print("⏳ [LOG] 正在运行最终语义分块聚合...")
-            paragraphs = transcriber.cluster_segments_to_paragraphs(task_id, merged_transcript)
+            ps = transcriber.cluster_segments_to_paragraphs(task_id, merged)
             db.delete_paragraphs_by_podcast(task_id)
-            db.add_paragraphs(paragraphs)
-            pass
-        except Exception as chunk_ex:
+            db.add_paragraphs(ps)
+        except Exception:
             pass
 
-        # Step 4.5 & 4.8: 发言人智能推断 (可选开关)
         check_cancelled(task_id)
-        if config.get("enable_speaker_inference", True):
-            t_rename_start = time.time()  # 在 try 块外初始化，防止 except 中 NameError
+        if enable_spk:
             try:
-                # 声纹特征向量已在 Step 3 中与音频加载一并提取
-                db.update_task_field(task_id, speaker_embeddings=speaker_embeddings)
-                
-                # 如果聚类修正合并了 SPEAKER，需要同步更新已有的 transcript 和段落
-                diar_speakers = set(seg["speaker"] for seg in diar_data)
-                transcript_speakers = set(seg.get("speaker") for seg in merged_transcript)
-                merged_away = transcript_speakers - diar_speakers
-                if merged_away:
-                    reverse_map = {}
-                    for old_sp in merged_away:
-                        for seg in merged_transcript:
-                            if seg.get("speaker") == old_sp:
-                                seg_center = (seg.get("start", 0) + seg.get("end", 0)) / 2
-                                for d in diar_data:
-                                    if d["start"] <= seg_center <= d["end"]:
-                                        reverse_map[old_sp] = d["speaker"]
-                                        break
-                                break
-                    
-                    if reverse_map:
-                        pass
-                        for seg in merged_transcript:
-                            if seg.get("speaker") in reverse_map:
-                                seg["speaker"] = reverse_map[seg["speaker"]]
-                        db.update_task_field(task_id, transcript=merged_transcript)
-                        
-                        try:
-                            paragraphs = db.get_paragraphs_by_podcast(task_id)
-                            if paragraphs:
-                                updated = False
-                                for p in paragraphs:
-                                    if p.get("speaker") in reverse_map:
-                                        p["speaker"] = reverse_map[p["speaker"]]
-                                        updated = True
-                                if updated:
-                                    db.delete_paragraphs_by_podcast(task_id)
-                                    db.add_paragraphs(paragraphs)
-                                    pass
-                        except Exception as para_ex:
-                            pass
-                
-                auto_rename_speakers(task_id, metadata, merged_transcript, speaker_embeddings)
-            except Exception as emb_ex:
-                timing_stats['发言人智能推断'] = time.time() - t_rename_start
-                if str(emb_ex) == "TASK_CANCELLED":
-                    raise emb_ex
-                pass
+                db.update_task_field(task_id, speaker_embeddings=speaker_embeddings, return_row=False)
+                auto_rename_speakers(task_id, metadata, merged, speaker_embeddings)
+            except Exception as ex:
+                if str(ex) == "TASK_CANCELLED":
+                    raise
 
-            # Step 4.8: 对仅说语气词/短词的发言人自动打上“未识别语气词”标签
-            check_cancelled(task_id)
-            try:
-                apply_interjection_labels(task_id, merged_transcript)
-            except Exception as label_ex:
-                pass
-        else:
-            pass
-
-        # Step 5: 转录完成，等待手动触发总结
         check_cancelled(task_id)
-        # 物理销毁临时超大标准化 WAV 音频
-        if standardized_wav and os.path.exists(standardized_wav):
-            try:
-                os.remove(standardized_wav)
-                pass
-            except Exception as fe:
-                pass
+        if standardized_wav and standardized_wav != local_mp3 and os.path.exists(standardized_wav):
+            try: os.remove(standardized_wav)
+            except Exception: pass
 
-        # 标志任务已成功完成转录环节（等待手动总结）
-        if not merged_transcript or len(merged_transcript) == 0:
-            db.update_task_field(task_id, status="failed", error_message="转录结果为空。", progress=100.0)
+        if not merged:
+            db.update_task_field(task_id, status="failed", error_message="转录结果为空。", progress=100.0, return_row=False)
             notifier.send_desktop_notification(title="❌ 播客处理失败", message=f"《{metadata.get('title', '')}》转录结果为空")
             return
 
-        total_time = time.time() - pipeline_start_time
-        timing_stats['转录总计耗时'] = total_time
-        db.update_task_field(task_id, status="transcribed", progress=100.0)
-
-        # Step 6: 消息提醒
-        duration_str = metadata.get("duration", "")
-        duration_info = f" ({duration_str})" if duration_str and duration_str != "00:00" else ""
-        notifier.send_desktop_notification(
-            title="🎙️ 播客转录完成",
-            message=f"{metadata['podcast_name']}｜{metadata['title']}{duration_info}"
-        )
+        db.update_task_field(task_id, status="transcribed", progress=100.0, return_row=False)
+        dur = metadata.get("duration", "")
+        dur_info = f" ({dur})" if dur and dur != "00:00" else ""
+        notifier.send_desktop_notification(title="🎙️ 播客转录完成", message=f"{metadata['podcast_name']}｜{metadata['title']}{dur_info}")
         if config.get("enable_email_notification", False):
             notifier.send_email_notification(
-                podcast_title=metadata["title"],
-                podcast_name=metadata["podcast_name"],
-                task_id=task_id,
-                summary_md=summary_report,
-                like_count=metadata["like_count"],
-                comment_count=metadata["comment_count"],
-                image_url=metadata.get("image_url", "")
+                podcast_title=metadata["title"], podcast_name=metadata["podcast_name"], task_id=task_id,
+                summary_md="（音频已完成高精度转录，请前往 whisperMe 面板查看完整逐字稿或一键生成 AI 深度总结报告。）",
+                like_count=metadata["like_count"], comment_count=metadata["comment_count"], image_url=metadata.get("image_url", ""),
             )
-
     except Exception as e:
-        task_info = db.get_task(task_id)
-        task_exists = task_info is not None
-        is_cancelled = task_info and task_info.get("status") == "cancelled"
-        
-        if not task_exists or is_cancelled or str(e) == "TASK_CANCELLED":
-            print(f"🗑️ [LOG] 检测到任务 {task_id} 在运行期间已被用户删除或取消，物理流程彻底中断并安全释放磁盘。")
+        info = db.get_task(task_id)
+        is_cancelled = info and info.get("status") == "cancelled"
+        if info is None or is_cancelled or str(e) == "TASK_CANCELLED":
             if is_cancelled:
-                db.update_task_field(task_id, status="cancelled", progress=100.0, error_message="任务已被手动取消。")
+                db.update_task_field(task_id, status="cancelled", progress=100.0, error_message="任务已被手动取消。", return_row=False)
             if local_mp3 and os.path.exists(local_mp3):
-                try:
-                    os.remove(local_mp3)
-                except Exception:
-                    pass
+                fn = os.path.basename(local_mp3)
+                if not any(t.get("id") != task_id and os.path.basename(t.get("audio_url") or "") == fn for t in db.get_all_tasks()):
+                    try: os.remove(local_mp3)
+                    except Exception: pass
             return
-            
-        print(f"❌ [🚨 任务异常中断] 任务 {task_id} 崩盘: {e}")
         traceback.print_exc()
-        db.update_task_field(task_id, status="failed", error_message=str(e), progress=100.0)
-        
-        err_short = str(e)[:80] + ("..." if len(str(e)) > 80 else "")
-        notifier.send_desktop_notification(
-            title="❌ 播客处理失败",
-            message=f"{task_info.get('title', '未知')}｜{err_short}"
-        )
+        db.update_task_field(task_id, status="failed", error_message=str(e), progress=100.0, return_row=False)
+        notifier.send_desktop_notification(title="❌ 播客处理失败", message=f"{info.get('title', '未知')}｜{str(e)[:80]}")
     finally:
         if standardized_wav and os.path.exists(standardized_wav):
-            try:
-                os.remove(standardized_wav)
-                pass
-            except Exception:
-                pass
-        try:
-            import sys
-            import gc
-            gc.collect()
-            if 'torch' in sys.modules:
-                import torch
-                if torch.cuda.is_available():
-                    torch.cuda.empty_cache()
-                    pass
-        except Exception as ram_ex:
-            pass
+            try: os.remove(standardized_wav)
+            except Exception: pass
+        gc.collect()
+        if "torch" in sys.modules:
+            import torch
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()

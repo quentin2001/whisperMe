@@ -25,7 +25,7 @@ jobs:
       - name: Run ESLint
         run: |
           cd frontend
-          npm run lint || true
+          npm run lint
       - name: Run Frontend Tests
         run: |
           cd frontend
@@ -51,6 +51,6 @@ jobs:
           python -m pip install --upgrade pip
           pip install --extra-index-url https://download.pytorch.org/whl/cpu torch torchaudio
           pip install --extra-index-url https://download.pytorch.org/whl/cpu -r backend/requirements.txt
-          pip install pytest pytest-asyncio pytest-timeout
+          pip install -r backend/requirements-dev.txt
       - name: Run Backend Tests
         run: pytest backend/tests -v

@@ -11,7 +11,10 @@ let _setDialogState = null;
 
 function DialogRenderer() {
   const [state, setState] = useState(null);
-  _setDialogState = setState;
+  useEffect(() => {
+    _setDialogState = setState;
+    return () => { _setDialogState = null; };
+  }, []);
 
   const handleConfirm = useCallback(() => {
     if (state?.onConfirm) state.onConfirm();

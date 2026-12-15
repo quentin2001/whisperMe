@@ -34,8 +34,11 @@ class DatabaseFacade:
     def add_task(self, task_id: str, url: str, asr_mode: str = "local", summary_mode: str = "local"):
         return self.task_repo.add_task(task_id, url, asr_mode, summary_mode)
 
-    def update_task_field(self, task_id: str, **kwargs):
-        return self.task_repo.update_task_field(task_id, **kwargs)
+    def update_task_field(self, task_id: str, return_row: bool = True, **kwargs):
+        return self.task_repo.update_task_field(task_id, return_row=return_row, **kwargs)
+
+    def update_progress_monotonic(self, task_id: str, progress: float):
+        return self.task_repo.update_progress_monotonic(task_id, progress)
 
     def delete_task(self, task_id: str):
         return self.task_repo.delete_task(task_id)

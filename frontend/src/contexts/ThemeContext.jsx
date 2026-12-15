@@ -1,34 +1,25 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
+import { createContext, useContext, useState, useEffect, useCallback } from "react";
 
 const ThemeContext = createContext();
 
-/**
- * themeMode: "light" | "dark" | "system"
- * resolvedTheme: "light" | "dark" (实际生效主题)
- */
 export function ThemeProvider({ children }) {
   const [themeMode, setThemeMode] = useState(() => {
     const saved = localStorage.getItem("whisperme_theme_mode");
-    if (saved === "light" || saved === "dark" || saved === "system") return saved;
-    return "system";
+    return saved === "light" || saved === "dark" || saved === "system" ? saved : "system";
   });
 
-  const [resolvedTheme, setResolvedTheme] = useState(() => {
-    return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-  });
+  const [systemTheme, setSystemTheme] = useState(() =>
+    window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"
+  );
 
-  // 跟随系统
   useEffect(() => {
-    if (themeMode === "system") {
-      const mq = window.matchMedia("(prefers-color-scheme: dark)");
-      setResolvedTheme(mq.matches ? "dark" : "light");
-      const handler = (e) => setResolvedTheme(e.matches ? "dark" : "light");
-      mq.addEventListener("change", handler);
-      return () => mq.removeEventListener("change", handler);
-    } else {
-      setResolvedTheme(themeMode);
-    }
-  }, [themeMode]);
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    const handler = (e) => setSystemTheme(e.matches ? "dark" : "light");
+    mq.addEventListener("change", handler);
+    return () => mq.removeEventListener("change", handler);
+  }, []);
+
+  const resolvedTheme = themeMode === "system" ? systemTheme : themeMode;
 
   // 应用 DOM: 切换 .dark class → index.css .dark 变量自动生效
   useEffect(() => {

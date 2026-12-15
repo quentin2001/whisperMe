@@ -71,7 +71,6 @@ export function RotateCwWithNumber({ number, size = 20, className = "" }) {
 export function SpeedDropdown({ playbackRate, handleSpeedChange }) {
   const [isOpen, setIsOpen] = React.useState(false);
   const dropdownRef = React.useRef(null);
-  const { t } = useTranslation();
 
   React.useEffect(() => {
     function handleClickOutside(event) {

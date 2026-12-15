@@ -2,7 +2,7 @@
  * Frontend tests: I18n, Theme, ErrorBoundary, Stores
  * Corresponds to Suite 4 (FE) in test_specification.md
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect } from 'vitest';
 
 // ==================== Constants ====================
 describe('constants.js', () => {
@@ -14,7 +14,7 @@ describe('constants.js', () => {
   });
 
   it('proxyImage returns original URL for non-cdn domains', async () => {
-    const { proxyImage, API_BASE } = await import('../constants.js');
+    const { proxyImage } = await import('../constants.js');
     const result = proxyImage('https://example.com/image.jpg');
     // Actually proxied because all external URLs go through proxy
     expect(result).toContain('/api/proxy/image');
@@ -38,18 +38,18 @@ describe('constants.js', () => {
 // ==================== I18nContext ====================
 describe('I18nContext logic', () => {
   it('t function falls back to zhText when enText is undefined', () => {
-    const t = (zhText, enText) => 'en' === 'en' ? (enText || zhText) : zhText;
-    expect(t('仅有中文', undefined)).toBe('仅有中文');
+    const mkT = (lang) => (zhText, enText) => lang === 'en' ? (enText || zhText) : zhText;
+    expect(mkT('en')('仅有中文', undefined)).toBe('仅有中文');
   });
 
   it('t function returns zhText when language is zh', () => {
-    const t = (zhText, enText) => 'zh' === 'en' ? (enText || zhText) : zhText;
-    expect(t('中文', 'English')).toBe('中文');
+    const mkT = (lang) => (zhText, enText) => lang === 'en' ? (enText || zhText) : zhText;
+    expect(mkT('zh')('中文', 'English')).toBe('中文');
   });
 
   it('t function returns enText when language is en', () => {
-    const t = (zhText, enText) => 'en' === 'en' ? (enText || zhText) : zhText;
-    expect(t('中文', 'English')).toBe('English');
+    const mkT = (lang) => (zhText, enText) => lang === 'en' ? (enText || zhText) : zhText;
+    expect(mkT('en')('中文', 'English')).toBe('English');
   });
 });
 

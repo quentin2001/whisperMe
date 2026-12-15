@@ -113,7 +113,7 @@ class TestNetDownloadFallback:
         """4 级降级全部 Mock 模拟，验证逐级尝试逻辑"""
         import httpx
         import subprocess
-        from app.core.network_utils import download_file_with_fallback
+        from app.core.network import download_file_with_fallback
 
         calls = []
         out_file = tmp_path / "test_output.bin"
@@ -151,7 +151,7 @@ class TestNetDownloadFallback:
 
         # 依次替换
         monkeypatch.setattr(httpx.Client, "stream", mock_httpx_stream)
-        monkeypatch.setattr("app.core.network_utils.subprocess.run", mock_curl_doh)
+        monkeypatch.setattr("app.core.network.subprocess.run", mock_curl_doh)
 
         download_file_with_fallback("https://example.com/audio.mp3", str(out_file))
         assert os.path.exists(str(out_file))
@@ -159,7 +159,7 @@ class TestNetDownloadFallback:
     def test_download_all_fail_raises_exception(self, monkeypatch):
         """所有下载方式均失败时抛出明确异常"""
         import httpx
-        from app.core.network_utils import download_file_with_fallback
+        from app.core.network import download_file_with_fallback
 
         tmp = os.path.join(os.environ.get("TEMP", "/tmp"), "test_fail.bin")
 
@@ -174,7 +174,7 @@ class TestNetDownloadFallback:
             return MockResult()
 
         monkeypatch.setattr(httpx.Client, "stream", mock_fail_stream)
-        monkeypatch.setattr("app.core.network_utils.subprocess.run", mock_fail_curl)
+        monkeypatch.setattr("app.core.network.subprocess.run", mock_fail_curl)
 
         with pytest.raises(Exception) as exc:
             download_file_with_fallback("https://example.com/audio.mp3", tmp)
@@ -188,7 +188,7 @@ class TestNetRedirect:
 
     def test_resolve_redirects_via_doh_returns_original_on_no_redirect(self, monkeypatch):
         """无重定向时返回原始 URL"""
-        from app.core.network_utils import resolve_redirects_via_doh
+        from app.core.network import resolve_redirects_via_doh
 
         original_url = "https://example.com/audio.mp3"
 
@@ -204,7 +204,7 @@ class TestNetRedirect:
 
     def test_resolve_redirects_stops_at_cdn_domain(self, monkeypatch):
         """遇到 xmcdn.com / xyzcdn.net 时提前终止追踪"""
-        from app.core.network_utils import resolve_redirects_via_doh
+        from app.core.network import resolve_redirects_via_doh
 
         result = resolve_redirects_via_doh("https://audio.xmcdn.com/test.mp3")
         # 无需 HTTP 请求，直接返回原始 URL

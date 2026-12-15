@@ -1,7 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { MessageSquare, Trash2 } from "lucide-react";
 import { API_BASE } from "../../constants.js";
-import { alert, confirm } from "../../components/Dialog.jsx";
+import { confirm } from "../../components/Dialog.jsx";
 
 import { useTranslation } from "../../contexts/I18nContext";
 
@@ -63,7 +63,7 @@ export default function QAChatPanel({
         data = await res.json();
       } catch (jsonErr) {
         if (!res.ok) {
-          throw new Error(`HTTP ${res.status}: 服务端请求失败 (${res.statusText || "Internal Error"})`);
+          throw new Error(`HTTP ${res.status}: 服务端请求失败 (${res.statusText || "Internal Error"})`, { cause: jsonErr });
         }
       }
       if (res.ok) {

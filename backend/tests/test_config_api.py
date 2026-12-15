@@ -47,10 +47,13 @@ class TestUpdateConfig:
         resp3 = client.get("/api/config")
         assert resp3.json()["language"] == "zh"
 
-    def test_update_config_missing_required(self, client):
-        """缺少必填字段返回 422"""
-        resp = client.post("/api/config", json={"ffmpeg_path": ""})
-        assert resp.status_code == 422
+    def test_update_config_invalid_type_returns_422(self, client):
+        """非法字段类型返回 422；部分字段更新允许且保留其他配置"""
+        resp_bad = client.post("/api/config", json={"smtp_port": "not-an-int"})
+        assert resp_bad.status_code == 422
+
+        resp_partial = client.post("/api/config", json={"ffmpeg_path": ""})
+        assert resp_partial.status_code == 200
 
     def test_update_config_changes_ollama_model(self, client):
         """修改 Ollama 模型配置"""

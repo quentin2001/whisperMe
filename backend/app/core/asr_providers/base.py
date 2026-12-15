@@ -1,76 +1,41 @@
-"""
-ASR Provider 抽象基类
-所有在线 ASR 引擎必须继承此基类并实现 transcribe() 方法。
-统一输出格式: list[dict]，每个 dict 包含 {"start": float, "end": float, "text": str}
-"""
+"""ASR Provider base class with single-pass FFmpeg segmentation and parallel chunk orchestration."""
+from abc import ABC, abstractmethod
+from concurrent.futures import ThreadPoolExecutor, as_completed
+import base64
+import glob
+import math
 import os
 import re
 import subprocess
-import math
-import base64
-from abc import ABC, abstractmethod
-from app.config import get_short_path_name, FFMPEG_PATH
+import sys
+import time
+import uuid
+
+import app.config as app_config
+from app.config import get_short_path_name
+from app.core.ffmpeg import get_audio_duration_seconds
 
 
 class ASRProvider(ABC):
     """在线 ASR Provider 抽象基类"""
 
     @abstractmethod
-    def transcribe(self, wav_path: str, diarization_segments: list[dict],
-                   progress_callback=None) -> list[dict]:
-        """
-        转录音频文件，返回标准格式的转录段落列表。
-
-        Args:
-            wav_path: 标准化后的 WAV 音频文件路径
-            diarization_segments: pyannote 声纹分割结果 [{"start", "end", "speaker"}, ...]
-            progress_callback: 进度回调函数 callback(progress: float)，范围 60.0~75.0
-
-        Returns:
-            list[dict]: [{"start": float, "end": float, "text": str}, ...]
-        """
+    def transcribe(self, wav_path: str, diarization_segments: list[dict], progress_callback=None) -> list[dict]:
         pass
 
     @abstractmethod
     def get_display_name(self) -> str:
-        """返回 Provider 的显示名称，用于前端 UI 展示"""
         pass
 
     @property
     def supports_native_timestamps(self) -> bool:
-        """
-        是否原生支持精确到段落/词的时间戳。
-        如果为 True 且声纹关闭，流水线将跳过 WAV 预处理，直接分片上传。
-        """
         return False
-
-    # ==================== 共享工具方法 ====================
 
     @staticmethod
     def get_audio_duration(audio_path: str) -> float:
-        """读取音频文件总时长（秒），支持 WAV/MP3/AAC 等所有 ffmpeg 兼容格式"""
-        # 用 ffmpeg -i 获取时长（输出到 stderr，解析 Duration 行）
-        import re as _re
-        from app.config import FFMPEG_PATH as _FFMPEG_PATH
-        for ffmpeg_cmd in [_FFMPEG_PATH, "ffmpeg", "ffmpeg.exe"]:
-            if not ffmpeg_cmd:
-                continue
-            try:
-                cmd = [ffmpeg_cmd, "-i", audio_path]
-                res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                     creationflags=subprocess.CREATE_NO_WINDOW,
-                                     timeout=15)
-                stderr = res.stderr.decode("utf-8", errors="ignore")
-                match = _re.search(r"Duration:\s*(\d+):(\d+):(\d+\.\d+)", stderr)
-                if match:
-                    h, m, s = float(match.group(1)), float(match.group(2)), float(match.group(3))
-                    duration = h * 3600 + m * 60 + s
-                    if duration > 0:
-                        return duration
-            except Exception:
-                continue
-
-        # 回退到 Python wave 模块（仅 WAV）
+        dur = get_audio_duration_seconds(audio_path)
+        if dur > 0:
+            return dur
         import wave
         try:
             with wave.open(audio_path, "rb") as w:
@@ -80,74 +45,105 @@ class ASRProvider(ABC):
             return 1.0
 
     @staticmethod
-    def extract_chunk_as_mp3(wav_path: str, start_offset: float, duration: float,
-                             chunk_index: int) -> str:
-        """从 WAV 中提取指定区间的 MP3 分片，返回分片文件路径"""
-        short_wav_path = get_short_path_name(os.path.abspath(wav_path))
-        base_name = os.path.splitext(wav_path)[0]
-        chunk_mp3_path = f"{base_name}_chunk_{chunk_index}.mp3"
-        short_chunk_path = get_short_path_name(chunk_mp3_path)
+    def _extract_single_chunk(audio_path: str, start_offset: float, duration: float, chunk_index: int, ext: str = "mp3") -> str:
+        short_in = get_short_path_name(os.path.abspath(audio_path))
+        base_name = os.path.splitext(audio_path)[0]
+        chunk_path = f"{base_name}_chunk_{chunk_index}.{ext}"
+        short_out = get_short_path_name(chunk_path)
+        codec_args = ["-codec:a", "libmp3lame", "-b:a", "32k", "-ac", "1"] if ext == "mp3" else ["-ac", "1", "-ar", "16000"]
+        flags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
+        for exe in (app_config.FFMPEG_PATH, "ffmpeg"):
+            if not exe:
+                continue
+            cmd = [exe, "-y", "-ss", str(start_offset), "-i", short_in, "-t", str(duration), *codec_args, short_out]
+            res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, creationflags=flags)
+            if res.returncode == 0 and os.path.exists(chunk_path):
+                return chunk_path
+        raise Exception(f"FFmpeg {ext.upper()} 分片提取失败 (chunk {chunk_index})")
 
-        for ffmpeg_cmd in [FFMPEG_PATH, "ffmpeg"]:
-            cmd = [
-                ffmpeg_cmd, "-y",
-                "-i", short_wav_path,
-                "-ss", str(start_offset),
-                "-t", str(duration),
-                "-codec:a", "libmp3lame",
-                "-b:a", "32k",
-                "-ac", "1",
-                short_chunk_path
-            ]
-            res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-            if res.returncode == 0 and os.path.exists(chunk_mp3_path):
-                return chunk_mp3_path
+    @classmethod
+    def extract_chunk_as_mp3(cls, wav_path: str, start_offset: float, duration: float, chunk_index: int) -> str:
+        return cls._extract_single_chunk(wav_path, start_offset, duration, chunk_index, "mp3")
 
-        raise Exception(f"FFmpeg 分片提取失败 (chunk {chunk_index})")
+    @classmethod
+    def extract_chunk_as_wav(cls, wav_path: str, start_offset: float, duration: float, chunk_index: int) -> str:
+        return cls._extract_single_chunk(wav_path, start_offset, duration, chunk_index, "wav")
 
-    @staticmethod
-    def extract_chunk_as_wav(wav_path: str, start_offset: float, duration: float,
-                             chunk_index: int) -> str:
-        """从 WAV 中提取指定区间的 WAV 分片，返回分片文件路径"""
-        short_wav_path = get_short_path_name(os.path.abspath(wav_path))
-        base_name = os.path.splitext(wav_path)[0]
-        chunk_wav_path = f"{base_name}_chunk_{chunk_index}.wav"
-        short_chunk_path = get_short_path_name(chunk_wav_path)
+    @classmethod
+    def extract_audio_segments(cls, audio_path: str, chunk_duration: int, ext: str = "mp3") -> list[tuple[int, float, float, str]]:
+        """Single-pass O(1)-decode FFmpeg segmentation; falls back to fast-seek per-chunk if needed."""
+        total_dur = cls.get_audio_duration(audio_path)
+        num_chunks = max(1, math.ceil(total_dur / chunk_duration))
+        base_name = os.path.splitext(audio_path)[0]
+        uid = uuid.uuid4().hex[:6]
+        pattern = f"{base_name}_{uid}_seg_%04d.{ext}"
+        short_in = get_short_path_name(os.path.abspath(audio_path))
+        codec_args = ["-codec:a", "libmp3lame", "-b:a", "32k", "-ac", "1"] if ext == "mp3" else ["-ac", "1", "-ar", "16000"]
+        flags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
 
-        for ffmpeg_cmd in [FFMPEG_PATH, "ffmpeg"]:
-            cmd = [
-                ffmpeg_cmd, "-y",
-                "-i", short_wav_path,
-                "-ss", str(start_offset),
-                "-t", str(duration),
-                "-ac", "1",
-                "-ar", "16000",
-                short_chunk_path
-            ]
-            res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-            if res.returncode == 0 and os.path.exists(chunk_wav_path):
-                return chunk_wav_path
+        if num_chunks > 1:
+            for exe in (app_config.FFMPEG_PATH, "ffmpeg"):
+                if not exe:
+                    continue
+                cmd = [exe, "-y", "-i", short_in, "-f", "segment", "-segment_time", str(chunk_duration), "-reset_timestamps", "1", *codec_args, pattern]
+                res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, creationflags=flags)
+                if res.returncode == 0 and (produced := sorted(glob.glob(f"{base_name}_{uid}_seg_*.{ext}"))):
+                    return [(idx, idx * float(chunk_duration), max(idx * float(chunk_duration) + 0.1, min(total_dur, (idx + 1) * float(chunk_duration))), path) for idx, path in enumerate(produced)]
 
-        raise Exception(f"FFmpeg WAV 分片提取失败 (chunk {chunk_index})")
+        return [(idx, idx * float(chunk_duration), min(total_dur, (idx + 1) * float(chunk_duration)), cls._extract_single_chunk(audio_path, idx * float(chunk_duration), min(total_dur, (idx + 1) * float(chunk_duration)) - idx * float(chunk_duration), idx, ext)) for idx in range(num_chunks)]
+
+    def run_chunked_asr(self, audio_path: str, chunk_duration: int, ext: str, max_workers: int, worker_fn, progress_callback=None) -> list[dict]:
+        """Extract segments once, run worker_fn concurrently with 429 retry & TASK_CANCELLED propagation."""
+        segments_meta = self.extract_audio_segments(audio_path, max(10, int(chunk_duration or 60)), ext)
+        total_chunks, results, failed_chunks, completed = len(segments_meta), [], [], 0
+
+        def _run_with_retry(item):
+            idx, start, end, path = item
+            for attempt in range(5):
+                try:
+                    return idx, worker_fn(idx, start, end, path)
+                except Exception as e:
+                    if str(e) != "TASK_CANCELLED" and ("429" in str(e) or "rate" in str(e).lower()) and attempt < 4:
+                        time.sleep(min(16, 2 ** attempt))
+                        continue
+                    raise
+
+        try:
+            with ThreadPoolExecutor(max_workers=min(max(1, int(max_workers or 2)), total_chunks)) as executor:
+                futures = {executor.submit(_run_with_retry, item): item for item in segments_meta}
+                for fut in as_completed(futures):
+                    item = futures[fut]
+                    try:
+                        results.append(fut.result())
+                    except Exception as e:
+                        if str(e) == "TASK_CANCELLED":
+                            executor.shutdown(wait=False, cancel_futures=True)
+                            raise
+                        failed_chunks.append((item[0], str(e)))
+                    completed += 1
+                    if progress_callback:
+                        progress_callback(60.0 + (completed / total_chunks) * 14.0)
+        finally:
+            for _, _, _, path in segments_meta:
+                self.cleanup_temp_file(path)
+
+        if failed_chunks and not results:
+            raise RuntimeError(f"所有 ASR 分片均失败: {failed_chunks[0][1]}")
+        return [seg for _, segs in sorted(results, key=lambda x: x[0]) for seg in segs]
 
     @staticmethod
     def audio_file_to_base64(file_path: str) -> str:
-        """读取音频文件并返回 base64 编码字符串（含 data URI 前缀）"""
-        ext = os.path.splitext(file_path)[1].lower()
-        mime = "audio/mp3" if ext == ".mp3" else "audio/wav"
+        mime = "audio/mp3" if os.path.splitext(file_path)[1].lower() == ".mp3" else "audio/wav"
         with open(file_path, "rb") as f:
             return f"data:{mime};base64," + base64.b64encode(f.read()).decode("utf-8")
 
     @staticmethod
     def split_text_to_sentences(text: str) -> list[str]:
-        """将文本按中英文句号、问号、叹号、分号切割为句子列表，保留标点"""
-        raw = re.split(r'([。？！；\n])', text)
-        sentences = []
-        current = ""
-        for item in raw:
+        sentences, current = [], ""
+        for item in re.split(r"([。？！；\n])", text):
             if not item:
                 continue
-            if item in ["。", "？", "！", "；", "\n"]:
+            if item in ("。", "？", "！", "；", "\n"):
                 if current:
                     sentences.append(current + (item if item != "\n" else ""))
                     current = ""
@@ -159,81 +155,45 @@ class ASRProvider(ABC):
 
     @staticmethod
     def deduplicate_sentences(sentences: list[str]) -> list[str]:
-        """过滤相邻重复句（防范 ASR 幻觉循环），保留标点差异"""
-        def clean(text):
-            return re.sub(r'[^\w\s]', '', text).strip()
-
-        result = []
+        clean = lambda t: re.sub(r"[^\w\s]", "", t).strip()
+        out = []
         for s in sentences:
-            if not result:
-                result.append(s)
-            elif clean(s) != clean(result[-1]):
-                result.append(s)
-        return result
+            if not out or clean(s) != clean(out[-1]):
+                out.append(s)
+        return out
 
     @staticmethod
-    def map_sentences_to_timestamps(sentences: list[str], diarization_segments: list[dict],
-                                     chunk_start: float, chunk_end: float) -> list[dict]:
-        """
-        将无时间戳的句子列表按字符比例映射到物理时间轴（基于 VAD 活跃区间）。
-        适用于不返回精确时间戳的 ASR 引擎（如 MiMo）。
-        """
+    def map_sentences_to_timestamps(sentences: list[str], diarization_segments: list[dict], chunk_start: float, chunk_end: float) -> list[dict]:
         if not sentences:
             return []
-
-        # 提取当前分片范围内的活跃说话段
-        active_segs = []
-        for d in diarization_segments:
-            s_max = max(d["start"], chunk_start)
-            e_min = min(d["end"], chunk_end)
-            if e_min > s_max + 0.1:
-                active_segs.append((s_max, e_min))
-
-        # 合并紧邻段（间隔 < 0.5s）
-        active_segs.sort()
-        merged = []
-        for seg in active_segs:
-            if not merged:
-                merged.append(seg)
+        active = sorted((max(d["start"], chunk_start), min(d["end"], chunk_end)) for d in diarization_segments if min(d["end"], chunk_end) > max(d["start"], chunk_start) + 0.1)
+        merged: list[tuple[float, float]] = []
+        for seg in active:
+            if merged and seg[0] - merged[-1][1] < 0.5:
+                merged[-1] = (merged[-1][0], max(merged[-1][1], seg[1]))
             else:
-                last_s, last_e = merged[-1]
-                if seg[0] - last_e < 0.5:
-                    merged[-1] = (last_s, max(last_e, seg[1]))
-                else:
-                    merged.append(seg)
+                merged.append(seg)
+        merged = merged or [(chunk_start, chunk_end)]
+        total_speech, total_chars = sum(e - s for s, e in merged) or 0.1, sum(len(s) for s in sentences) or 1
 
-        if not merged:
-            merged = [(chunk_start, chunk_end)]
-
-        total_speech = sum(e - s for s, e in merged) or 0.1
-        total_chars = sum(len(s) for s in sentences) or 1
-
-        def map_speech_to_real(speech_offset):
-            temp = speech_offset
+        def map_offset(rem: float) -> float:
             for s, e in merged:
-                dur = e - s
-                if temp <= dur:
-                    return s + temp
-                temp -= dur
+                if rem <= (e - s):
+                    return s + rem
+                rem -= (e - s)
             return merged[-1][1]
 
-        results = []
-        current_speech = 0.0
+        results, cur = [], 0.0
         for s in sentences:
-            ratio = len(s) / total_chars
-            s_dur = ratio * total_speech
-            start = map_speech_to_real(current_speech)
-            end = map_speech_to_real(current_speech + s_dur)
-            start = max(chunk_start, min(start, chunk_end))
-            end = max(start + 0.1, min(end, chunk_end))
-            results.append({"start": start, "end": end, "text": s})
-            current_speech += s_dur
-
+            dur = (len(s) / total_chars) * total_speech
+            st = max(chunk_start, min(map_offset(cur), chunk_end))
+            en = max(st + 0.1, min(map_offset(cur + dur), chunk_end))
+            results.append({"start": st, "end": en, "text": s})
+            cur += dur
         return results
 
     @staticmethod
     def cleanup_temp_file(path: str):
-        """安全删除临时文件"""
         try:
             if path and os.path.exists(path):
                 os.remove(path)

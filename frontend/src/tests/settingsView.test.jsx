@@ -1,4 +1,3 @@
-import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import SettingsView from '../views/SettingsView.jsx';
@@ -32,7 +31,7 @@ const mockTemplates = {
   }
 };
 
-global.fetch = vi.fn((url, options) => {
+global.fetch = vi.fn((url) => {
   if (url.includes('/api/prompt/templates')) {
     return Promise.resolve({
       ok: true,

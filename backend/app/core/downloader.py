@@ -1,13 +1,15 @@
 import os
+import sys
+import uuid
 import hashlib
 import subprocess
+import app.config as app_config
 from app.config import (
-    FFMPEG_PATH,
     SHORT_DOWNLOADS_DIR,
     TEMP_SANDBOX_DIR,
     get_short_path_name
 )
-from app.core.network_utils import get_audio_duration_str
+from app.core.ffmpeg import get_audio_duration_str
 
 from app.core.strategies.local_strategy import LocalStrategy
 from app.core.strategies.xiaoyuzhou_strategy import XiaoyuzhouStrategy
@@ -83,38 +85,21 @@ class PodcastDownloader:
         """
         filename = os.path.basename(input_path)
         name_without_ext = os.path.splitext(filename)[0]
-        output_wav = os.path.join(TEMP_SANDBOX_DIR, f"{name_without_ext}_standardized.wav")
+        output_wav = os.path.join(TEMP_SANDBOX_DIR, f"{name_without_ext}_{uuid.uuid4().hex[:8]}_standardized.wav")
 
-        # 统一转成 8.3 格式
         short_input = get_short_path_name(input_path)
         short_output = get_short_path_name(output_wav)
-        
+        ffmpeg_exe = app_config.FFMPEG_PATH or "ffmpeg"
+        flags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
+
         print(f"🎛️ [LOG] 本地 FFmpeg 启动预处理 -> {short_output}")
-        # -ac 1 (单声道), -ar 16000 (16000Hz 采样率)
-        cmd = [
-            FFMPEG_PATH, 
-            '-y', 
-            '-i', short_input, 
-            '-ac', '1', 
-            '-ar', '16000', 
-            short_output
-        ]
-        
-        # 运行 FFmpeg 并隐藏输出
-        res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-        if res.returncode != 0:
-            print("⚠️ [LOG 警告] 使用指定 FFMPEG_PATH 预处理失败，尝试全局 ffmpeg 兜底...")
-            cmd_fallback = [
-                'ffmpeg', 
-                '-y', 
-                '-i', short_input, 
-                '-ac', '1', 
-                '-ar', '16000', 
-                short_output
-            ]
-            res_fallback = subprocess.run(cmd_fallback, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-            if res_fallback.returncode != 0:
-                err_msg = res_fallback.stderr.decode('utf-8', errors='ignore')
-                raise Exception(f"FFmpeg 音频预处理失败 (含全局兜底尝试): {err_msg}")
-            
-        return output_wav
+        for exe in (ffmpeg_exe, "ffmpeg"):
+            if not exe:
+                continue
+            cmd = [exe, "-y", "-i", short_input, "-ac", "1", "-ar", "16000", short_output]
+            res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, creationflags=flags)
+            if res.returncode == 0:
+                return output_wav
+            last_err = res.stderr.decode("utf-8", errors="ignore")
+
+        raise Exception(f"FFmpeg 音频预处理失败 (含全局兜底尝试): {last_err}")
