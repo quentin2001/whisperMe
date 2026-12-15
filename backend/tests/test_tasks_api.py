@@ -272,8 +272,15 @@ class TestTranscriptExport:
         doc = docx.Document(io.BytesIO(resp.content))
         assert len(doc.paragraphs) > 0
 
-    def test_export_transcript_pdf(self, client, sample_task):
+    def test_export_transcript_pdf(self, client, sample_task, monkeypatch):
         """导出 PDF 格式逐字稿"""
+        from app.utils import pdf_formatter
+        if not pdf_formatter.os.path.isfile(pdf_formatter.find_edge_executable()):
+            def _fake_run(cmd, **kwargs):
+                out = next(a.split("=", 1)[1] for a in cmd if a.startswith("--print-to-pdf="))
+                with open(out, "wb") as f:
+                    f.write(b"%PDF-1.4\n%%EOF\n")
+            monkeypatch.setattr(pdf_formatter.subprocess, "run", _fake_run)
         resp = client.get(f"/api/tasks/{sample_task['id']}/transcript?format=pdf")
         assert resp.status_code == 200
         assert "application/pdf" in resp.headers["content-type"]
@@ -319,8 +326,15 @@ class TestSummaryExport:
         assert len(doc.paragraphs) > 0
         assert len(doc.tables) == 1
 
-    def test_export_summary_pdf_success(self, client, sample_task, _isolate_test_env):
+    def test_export_summary_pdf_success(self, client, sample_task, _isolate_test_env, monkeypatch):
         """导出 AI 总结 PDF 格式"""
+        from app.utils import pdf_formatter
+        if not pdf_formatter.os.path.isfile(pdf_formatter.find_edge_executable()):
+            def _fake_run(cmd, **kwargs):
+                out = next(a.split("=", 1)[1] for a in cmd if a.startswith("--print-to-pdf="))
+                with open(out, "wb") as f:
+                    f.write(b"%PDF-1.4\n%%EOF\n")
+            monkeypatch.setattr(pdf_formatter.subprocess, "run", _fake_run)
         db = _isolate_test_env
         db.update_task_field(
             sample_task["id"],

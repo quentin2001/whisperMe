@@ -25,7 +25,14 @@ _TIME_PAT = re.compile(r"(\b\d{1,2}:\d{2}(?::\d{2})?\b|\d+\s*分\s*\d+\s*秒)")
 
 
 def find_edge_executable(custom_path: Optional[str] = None) -> str:
-    for p in (custom_path, os.environ.get("EDGE_PATH"), DEFAULT_EDGE_PATH, *FALLBACK_EDGE_PATHS, shutil.which("msedge"), shutil.which("edge")):
+    candidates = [
+        custom_path,
+        os.environ.get("EDGE_PATH"),
+        DEFAULT_EDGE_PATH,
+        *FALLBACK_EDGE_PATHS,
+        *(shutil.which(b) for b in ("msedge", "edge", "google-chrome", "chromium", "chromium-browser")),
+    ]
+    for p in candidates:
         if p and os.path.isfile(p):
             return p
     return DEFAULT_EDGE_PATH
