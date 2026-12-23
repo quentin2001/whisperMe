@@ -14,13 +14,15 @@ const TranscriptList = memo(function TranscriptList({
 }) {
   const { t } = useTranslation();
   const storeTime = usePlayerStore((s) => s.currentTime);
-  const currentTime = propCurrentTime !== undefined ? propCurrentTime : storeTime;
+  const playingTaskId = usePlayerStore((s) => s.playingTask?.id);
+  const isPlayingThisTask = propCurrentTime !== undefined || Boolean(activeTask?.id && playingTaskId === activeTask.id);
+  const currentTime = propCurrentTime !== undefined ? propCurrentTime : (isPlayingThisTask ? storeTime : 0);
 
   const internalBubbleRef = useRef(null);
   const bubbleRef = activeBubbleRef || internalBubbleRef;
   const prevActiveIdRef = useRef(null);
 
-  const activeIdx = findActiveSegmentIndex(paragraphs, currentTime);
+  const activeIdx = isPlayingThisTask ? findActiveSegmentIndex(paragraphs, currentTime) : -1;
   const activeParagraphId = activeIdx >= 0 ? paragraphs[activeIdx].id : null;
 
   useEffect(() => {

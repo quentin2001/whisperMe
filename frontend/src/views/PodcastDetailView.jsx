@@ -178,7 +178,7 @@ export default function PodcastDetailView({ audioPlayerRef, togglePlay, handlePr
   };
 
   const jumpToTimeSeconds = (secs) => {
-    if (!audioPlayerRef.current) return;
+    if (!isThisPlayingTask || !audioPlayerRef.current) return;
     audioPlayerRef.current.currentTime = secs;
     setCurrentTime(secs);
     if (!isPlaying) audioPlayerRef.current.play().catch(() => {});
