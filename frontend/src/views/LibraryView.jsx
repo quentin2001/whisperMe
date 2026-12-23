@@ -321,18 +321,18 @@ export default function LibraryView({ tasks, configData, onOpenSession, onJumpTo
           </div>
 
           <div className="bg-[var(--bg-card)] border border-[var(--border-primary)]/45 rounded-xl p-6 shadow-xs flex flex-col justify-between overflow-hidden min-w-0">
-            <div>
-              <h4 className="text-xs font-bold uppercase tracking-wider text-[var(--accent-red)] mb-3 flex items-center gap-1.5"><span className="w-1.5 h-1.5 rounded-full bg-[var(--accent-red)] animate-pulse" />{t("声音活力值", "Acoustic Energy")}</h4>
-              <p className="text-[10px] text-[var(--text-muted)] font-semibold mb-3">{t("周度声音处理热力分布", "Weekly voice processing density")}</p>
-              <div className="flex items-center justify-center py-1 overflow-hidden">
-                <div className="grid grid-rows-7 grid-flow-col gap-[2px] max-w-full">
-                  {heatmapCells.map((c) => <div key={c.id} className={`w-[8px] h-[8px] rounded-[1.5px] heatmap-${c.level} hover:scale-125 cursor-pointer`} title={`${c.date.toLocaleDateString()}: ${c.count}`} />)}
+            <div className="flex flex-col flex-1">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-[var(--accent-red)] mb-2 flex items-center gap-1.5"><span className="w-1.5 h-1.5 rounded-full bg-[var(--accent-red)] animate-pulse" />{t("声音活力值", "Acoustic Energy")}</h4>
+              <p className="text-[10px] text-[var(--text-muted)] font-semibold mb-4">{t("周度声音处理热力分布", "Weekly voice processing density")}</p>
+              <div className="flex-1 flex items-center w-full">
+                <div className="w-full grid grid-rows-7 grid-flow-col auto-cols-fr gap-[3px]">
+                  {heatmapCells.map((c) => <div key={c.id} className={`w-full aspect-square rounded-[2.5px] heatmap-${c.level} hover:scale-110 transition-transform cursor-pointer`} title={`${c.date.toLocaleDateString()}: ${c.count}`} />)}
                 </div>
               </div>
             </div>
             <div className="flex items-center justify-between text-[9px] text-[var(--text-muted)] font-bold tracking-wider mt-4">
               <span>{t("较少", "LESS")}</span>
-              <div className="flex gap-1">{[0, 1, 2, 3].map((lvl) => <div key={lvl} className={`w-[8px] h-[8px] heatmap-legend-${lvl} rounded-[1px]`} />)}</div>
+              <div className="flex gap-1.5">{[0, 1, 2, 3].map((lvl) => <div key={lvl} className={`w-[10px] h-[10px] heatmap-legend-${lvl} rounded-[2px]`} />)}</div>
               <span>{t("较多", "MORE")}</span>
             </div>
           </div>
