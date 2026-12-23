@@ -54,14 +54,7 @@ class AppConfigModel(BaseModel):
     hf_token: str = ""
     ollama_url: str = "http://localhost:11434"
     ollama_model: str = "qwen2.5:7b-instruct"
-    smtp_server: str = "smtp.qq.com"
-    smtp_port: int = 465
-    smtp_username: str = ""
-    smtp_password: str = ""
-    smtp_sender: str = ""
-    notification_email: str = ""
     enable_win_notification: bool = True
-    enable_email_notification: bool = False
     asr_mode: str = "online"
     online_asr_provider: str = "mimo"
     online_api_key: str = ""

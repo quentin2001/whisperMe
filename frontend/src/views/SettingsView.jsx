@@ -380,25 +380,6 @@ export default function SettingsView({ handleConfigChange, handleSaveConfig, han
                 <span>{t("桌面通知", "Desktop Notifications")}</span>
                 <input type="checkbox" checked={configData.enable_win_notification !== false} onChange={(e) => handleConfigChange("enable_win_notification", e.target.checked)} className="w-4 h-4 accent-[var(--accent-red)]" />
               </label>
-              <h4 className="font-bold text-xs text-[var(--text-muted)] uppercase mt-1">{t("邮件提醒", "Email Alerts")}</h4>
-              {[
-                ["smtp_server", "SMTP Server", "smtp.qq.com", "text"],
-                ["smtp_port", "SMTP Port", "465", "number"],
-                ["smtp_username", "SMTP Username", "user@qq.com", "text"],
-                ["smtp_password", "SMTP Password", "••••••", "password"],
-                ["smtp_sender", "Sender", "user@qq.com", "text"],
-                ["notification_email", "Recipient Email", "target@example.com", "text"],
-              ].map(([k, lbl, ph, tp]) => (
-                <input key={k} type={tp} value={configData[k] ?? ""} onChange={(e) => handleConfigChange(k, tp === "number" ? Number(e.target.value) : e.target.value)} placeholder={`${lbl} (${ph})`} className={inputCls} />
-              ))}
-            </div>
-
-            <div className="bg-[var(--bg-card)] border border-[var(--border-primary)]/45 rounded-xl p-5 shadow-xs">
-              <h3 className="font-bold text-sm text-[var(--text-primary)] mb-2">{t("自动清理音频", "Audio Auto-Cleanup")}</h3>
-              <label className="flex items-center justify-between text-xs font-semibold text-[var(--text-secondary)] cursor-pointer">
-                <span>{t("启用自动清理", "Enable Auto-Cleanup")}</span>
-                <input type="checkbox" checked={Boolean(configData.enable_auto_cleanup)} onChange={(e) => handleConfigChange("enable_auto_cleanup", e.target.checked)} className="w-4 h-4 accent-[var(--accent-red)]" />
-              </label>
             </div>
 
             <div className="bg-[var(--bg-card)] border border-[var(--border-primary)]/45 rounded-xl p-5 shadow-xs flex flex-col gap-3">

@@ -320,13 +320,13 @@ export default function LibraryView({ tasks, configData, onOpenSession, onJumpTo
             <div className="mt-4"><AmenBreakWidget /></div>
           </div>
 
-          <div className="bg-[var(--bg-card)] border border-[var(--border-primary)]/45 rounded-xl p-6 shadow-xs flex flex-col justify-between">
+          <div className="bg-[var(--bg-card)] border border-[var(--border-primary)]/45 rounded-xl p-6 shadow-xs flex flex-col justify-between overflow-hidden min-w-0">
             <div>
               <h4 className="text-xs font-bold uppercase tracking-wider text-[var(--accent-red)] mb-3 flex items-center gap-1.5"><span className="w-1.5 h-1.5 rounded-full bg-[var(--accent-red)] animate-pulse" />{t("声音活力值", "Acoustic Energy")}</h4>
               <p className="text-[10px] text-[var(--text-muted)] font-semibold mb-3">{t("周度声音处理热力分布", "Weekly voice processing density")}</p>
-              <div className="flex items-center justify-center py-1">
-                <div className="grid grid-rows-7 grid-flow-col gap-[3px]">
-                  {heatmapCells.map((c) => <div key={c.id} className={`w-[10px] h-[10px] rounded-[1.5px] heatmap-${c.level} hover:scale-125 cursor-pointer`} title={`${c.date.toLocaleDateString()}: ${c.count}`} />)}
+              <div className="flex items-center justify-center py-1 overflow-hidden">
+                <div className="grid grid-rows-7 grid-flow-col gap-[2px] max-w-full">
+                  {heatmapCells.map((c) => <div key={c.id} className={`w-[8px] h-[8px] rounded-[1.5px] heatmap-${c.level} hover:scale-125 cursor-pointer`} title={`${c.date.toLocaleDateString()}: ${c.count}`} />)}
                 </div>
               </div>
             </div>

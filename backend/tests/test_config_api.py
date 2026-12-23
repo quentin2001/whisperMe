@@ -49,7 +49,7 @@ class TestUpdateConfig:
 
     def test_update_config_invalid_type_returns_422(self, client):
         """非法字段类型返回 422；部分字段更新允许且保留其他配置"""
-        resp_bad = client.post("/api/config", json={"smtp_port": "not-an-int"})
+        resp_bad = client.post("/api/config", json={"max_concurrent_tasks": "not-an-int"})
         assert resp_bad.status_code == 422
 
         resp_partial = client.post("/api/config", json={"ffmpeg_path": ""})

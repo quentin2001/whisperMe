@@ -8,9 +8,9 @@ from hypothesis import strategies as st
 
 
 @settings(max_examples=15)
-@given(skip_wav=st.booleans(), enable_email=st.booleans())
-def test_prop_pipeline_skip_wav_preserves_audio_and_email_no_nameerror(skip_wav, enable_email):
-    """I-02 & I-03: skip_wav=True never deletes local_mp3, and enable_email_notification=True never raises NameError."""
+@given(skip_wav=st.booleans())
+def test_prop_pipeline_skip_wav_preserves_audio_and_email_no_nameerror(skip_wav):
+    """I-02 & I-03: skip_wav=True never deletes local_mp3."""
     import app.core.pipeline as pl
     import app.database.core as db_core
     import app.database as db_mod
@@ -27,7 +27,6 @@ def test_prop_pipeline_skip_wav_preserves_audio_and_email_no_nameerror(skip_wav,
         tid = str(uuid.uuid4())
         test_db.add_task(tid, "https://example.com/ep", asr_mode="online", summary_mode="local")
         mp.setitem(pl.config, "enable_speaker_inference", False)
-        mp.setitem(pl.config, "enable_email_notification", enable_email)
         mp.setitem(pl.config, "online_asr_provider", "openai")
 
         mp.setattr(pl.downloader, "download_url_audio", lambda url, progress_callback=None: (
@@ -41,16 +40,15 @@ def test_prop_pipeline_skip_wav_preserves_audio_and_email_no_nameerror(skip_wav,
         mp.setattr(pl.transcriber, "cluster_segments_to_paragraphs", lambda pid, segs, **kw: [
             {"id": f"{pid}-p0", "podcast_id": pid, "start_time": 0.0, "end_time": 1.0, "content": "hello", "sentences": [], "speaker": "S0"}
         ])
-        emails = []
-        mp.setattr(pl.notifier, "send_desktop_notification", lambda **kw: None)
-        mp.setattr(pl.notifier, "send_email_notification", lambda **kw: emails.append(kw))
+        notifs = []
+        mp.setattr(pl.notifier, "send_desktop_notification", lambda **kw: notifs.append(kw))
 
         try:
             pl.run_podcast_pipeline(tid, "https://example.com/ep")
             row = test_db.get_task(tid)
             assert row["status"] == "transcribed"
             assert audio_file.exists(), "local_mp3 must not be deleted by pipeline!"
-            assert len(emails) == (1 if enable_email else 0)
+            assert len(notifs) == 1
         finally:
             test_db.core.close()
 

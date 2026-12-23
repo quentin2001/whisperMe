@@ -155,12 +155,6 @@ def run_podcast_pipeline(task_id: str, url: str):
         dur = metadata.get("duration", "")
         dur_info = f" ({dur})" if dur and dur != "00:00" else ""
         notifier.send_desktop_notification(title="🎙️ 播客转录完成", message=f"{metadata['podcast_name']}｜{metadata['title']}{dur_info}")
-        if config.get("enable_email_notification", False):
-            notifier.send_email_notification(
-                podcast_title=metadata["title"], podcast_name=metadata["podcast_name"], task_id=task_id,
-                summary_md="（音频已完成高精度转录，请前往 whisperMe 面板查看完整逐字稿或一键生成 AI 深度总结报告。）",
-                like_count=metadata["like_count"], comment_count=metadata["comment_count"], image_url=metadata.get("image_url", ""),
-            )
     except Exception as e:
         info = db.get_task(task_id)
         is_cancelled = info and info.get("status") == "cancelled"

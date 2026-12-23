@@ -21,14 +21,7 @@ class UpdateConfigRequest(BaseModel):
     hf_token: Optional[str] = None
     ollama_url: Optional[str] = None
     ollama_model: Optional[str] = None
-    smtp_server: Optional[str] = None
-    smtp_port: Optional[int] = None
-    smtp_username: Optional[str] = None
-    smtp_password: Optional[str] = None
-    smtp_sender: Optional[str] = None
-    notification_email: Optional[str] = None
     enable_win_notification: Optional[bool] = None
-    enable_email_notification: Optional[bool] = None
     asr_mode: Optional[str] = None
     online_asr_provider: Optional[str] = None
     online_api_key: Optional[str] = None
