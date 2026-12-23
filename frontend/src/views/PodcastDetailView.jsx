@@ -57,7 +57,8 @@ const getNetworkErrorHint = (errorMsg, t) => {
 export default function PodcastDetailView({ audioPlayerRef, togglePlay, handleProgressChange, getSummaryValidationMessage, onJumpToSettings, onRefreshTask, onBack }) {
   const { t } = useTranslation();
   const activeTask = useTaskStore((s) => s.activeTask);
-  const { isPlaying, duration, playbackRate, setPlaybackRate, setCurrentTime } = usePlayerStore();
+  const { isPlaying, duration, playbackRate, playingTask, setPlaybackRate, setCurrentTime } = usePlayerStore();
+  const isThisPlayingTask = Boolean(activeTask?.id && playingTask?.id === activeTask.id);
 
   const [detailSubTab, setDetailSubTab] = useState("summary");
   const [searchWord, setSearchWord] = useState("");
@@ -325,9 +326,14 @@ export default function PodcastDetailView({ audioPlayerRef, togglePlay, handlePr
       </div>
 
       <AudioPlayerControl
-        activeTask={activeTask} isPlaying={isPlaying} togglePlay={togglePlay} duration={duration} playbackRate={playbackRate}
+        activeTask={activeTask}
+        isPlaying={isThisPlayingTask ? isPlaying : false}
+        togglePlay={() => togglePlay(false)}
+        currentTime={isThisPlayingTask ? undefined : 0}
+        duration={isThisPlayingTask ? duration : 0}
+        playbackRate={playbackRate}
         handleProgressChange={handleProgressChange}
-        handleJump={(d) => { if (!audioPlayerRef.current) return; const nxt = Math.max(0, Math.min(duration || Infinity, audioPlayerRef.current.currentTime + d)); audioPlayerRef.current.currentTime = nxt; setCurrentTime(nxt); }}
+        handleJump={(d) => { if (!isThisPlayingTask || !audioPlayerRef.current) return; const nxt = Math.max(0, Math.min(duration || Infinity, audioPlayerRef.current.currentTime + d)); audioPlayerRef.current.currentTime = nxt; setCurrentTime(nxt); }}
         handleSpeedChange={(r) => { setPlaybackRate(r); if (audioPlayerRef.current) audioPlayerRef.current.playbackRate = r; }}
         isMuted={isMuted} volume={volume}
         handleVolumeInput={(e) => { const v = parseFloat(e.target.value); setVolume(v); setIsMuted(v === 0); if (audioPlayerRef.current) { audioPlayerRef.current.volume = v; audioPlayerRef.current.muted = v === 0; } }}

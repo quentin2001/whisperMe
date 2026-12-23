@@ -24,6 +24,31 @@ print = logger.info
 app = FastAPI(title="whisperMe Local Podcast Processor", version=CURRENT_VERSION)
 app.add_middleware(CORSMiddleware, allow_origin_regex=r"http://(localhost|127\.0\.0\.1):\d+", allow_credentials=True, allow_methods=["*"], allow_headers=["*"])
 app.mount("/audio", StaticFiles(directory=str(SHORT_DOWNLOADS_DIR)), name="audio")
+
+
+@app.middleware("http")
+async def sniff_audio_content_type(request, call_next):
+    resp = await call_next(request)
+    if request.url.path.startswith("/audio/") and resp.status_code in (200, 206):
+        fn = os.path.basename(request.url.path)
+        fp = os.path.join(str(SHORT_DOWNLOADS_DIR), fn)
+        if os.path.isfile(fp):
+            try:
+                with open(fp, "rb") as f:
+                    hdr = f.read(12)
+                if len(hdr) >= 8 and hdr[4:8] == b"ftyp":
+                    resp.headers["content-type"] = "audio/mp4"
+                elif hdr.startswith(b"OggS"):
+                    resp.headers["content-type"] = "audio/ogg"
+                elif hdr.startswith(b"fLaC"):
+                    resp.headers["content-type"] = "audio/flac"
+                elif hdr.startswith(b"RIFF"):
+                    resp.headers["content-type"] = "audio/wav"
+                elif hdr.startswith(b"ID3") or (len(hdr) >= 2 and hdr[0] == 0xFF and (hdr[1] & 0xE0) == 0xE0):
+                    resp.headers["content-type"] = "audio/mpeg"
+            except OSError:
+                pass
+    return resp
 app.include_router(tasks_router)
 app.include_router(upload_router)
 app.include_router(config_router)

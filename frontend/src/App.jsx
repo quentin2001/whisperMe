@@ -23,7 +23,7 @@ const isPlaceholder = (val) => {
 export default function App() {
   const { activeTab, setActiveTab, detailSourceTab, setDetailSourceTab, loading, setLoading, setDetailLoading, uploading, setUploading, isIngestModalOpen, setIsIngestModalOpen, setIsAudioMissing } = useUIStore();
   const { activeTaskId, setActiveTaskId, activeTask, setActiveTask, tasks, setTasks, newUrl, setNewUrl, audioSource, setAudioSource } = useTaskStore();
-  const { isPlaying, duration, setCurrentTime, setIsPlaying, setDuration, playbackRate, playingTask, setPlayingTask } = usePlayerStore();
+  const { isPlaying, duration, setCurrentTime, setIsPlaying, setDuration, playbackRate, volume, playingTask, setPlayingTask } = usePlayerStore();
   const versionInfo = useConfigStore((s) => s.versionInfo);
   const setVersionInfo = useConfigStore((s) => s.setVersionInfo);
   const configData = useConfigStore((s) => s.configData);
@@ -44,6 +44,7 @@ export default function App() {
   const activeTaskRef = useRef(null);
   const tasksRef = useRef([]);
   const playbackPositions = useRef({});
+  const pendingPlayRef = useRef(false);
 
   useEffect(() => { activeTaskRef.current = activeTask; }, [activeTask]);
   useEffect(() => { tasksRef.current = tasks; }, [tasks]);
@@ -143,10 +144,25 @@ export default function App() {
   }, [activeTaskId, fetchTaskDetail, setActiveTask, setIsAudioMissing]);
 
   useEffect(() => {
+    if (audioPlayerRef.current) {
+      audioPlayerRef.current.volume = typeof volume === "number" ? volume : 1.0;
+    }
+  }, [volume, playingTask?.id]);
+
+  useEffect(() => {
     if (activeTask?.audio_url && !usePlayerStore.getState().playingTask) {
       setPlayingTask(activeTask);
     }
   }, [activeTask, setPlayingTask]);
+
+  useEffect(() => {
+    if (pendingPlayRef.current && playingTask?.audio_url && audioPlayerRef.current) {
+      pendingPlayRef.current = false;
+      audioPlayerRef.current.volume = typeof volume === "number" ? volume : 1.0;
+      audioPlayerRef.current.muted = false;
+      audioPlayerRef.current.play().catch((err) => console.warn("Audio playback failed:", err));
+    }
+  }, [playingTask?.id, playingTask?.audio_url, volume]);
 
   const getAsrValidationMessage = () => {
     if (!configData) return t("无法读取系统配置数据！", "Failed to load system config!");
@@ -293,16 +309,24 @@ export default function App() {
       .catch(() => setPromptData({ prompt: "", default_template_id: "standard" }));
   };
 
-  const togglePlay = () => {
-    if (activeTab === "detail" && activeTask?.audio_url && playingTask?.id !== activeTask.id) {
-      setPlayingTask(activeTask);
+  const togglePlay = (fromSidebar = false) => {
+    if (!fromSidebar && activeTab === "detail" && activeTask?.audio_url && playingTask?.id !== activeTask.id) {
+      audioPlayerRef.current?.pause();
+      setIsPlaying(false);
       setCurrentTime(playbackPositions.current[activeTask.id] || 0);
-      setTimeout(() => audioPlayerRef.current?.play().catch(() => {}), 50);
+      setDuration(0);
+      pendingPlayRef.current = true;
+      setPlayingTask(activeTask);
       return;
     }
     if (!audioPlayerRef.current) return;
-    if (isPlaying) audioPlayerRef.current.pause();
-    else audioPlayerRef.current.play().catch(() => {});
+    if (isPlaying) {
+      audioPlayerRef.current.pause();
+    } else {
+      audioPlayerRef.current.volume = typeof volume === "number" ? volume : 1.0;
+      audioPlayerRef.current.muted = false;
+      audioPlayerRef.current.play().catch((err) => console.warn("Audio playback failed:", err));
+    }
   };
 
   const handleCloseMiniPlayer = () => {
@@ -321,7 +345,10 @@ export default function App() {
     if (playingTask?.id) playbackPositions.current[playingTask.id] = clamped;
   };
 
-  const handleProgressChange = (e) => handleSeek(parseFloat(e.target.value));
+  const handleProgressChange = (e) => {
+    if (activeTab === "detail" && activeTask && playingTask?.id !== activeTask.id) return;
+    handleSeek(parseFloat(e.target.value));
+  };
 
   const openSession = (source) => (task) => { setDetailSourceTab(source); setActiveTaskId(task.id); setActiveTab("detail"); };
 
@@ -333,7 +360,7 @@ export default function App() {
         currentTab={activeTab === "dashboard" ? "library" : activeTab === "workstation" ? "workstation" : activeTab === "detail" ? (detailSourceTab === "workstation" ? "workstation" : "library") : "settings"}
         onTabChange={(tab) => { setActiveTab(tab === "library" ? "dashboard" : tab === "workstation" ? "workstation" : "config"); setActiveTaskId(null); }}
         onNewSessionTrigger={() => setIsIngestModalOpen(true)}
-        onTogglePlay={togglePlay}
+        onTogglePlay={() => togglePlay(true)}
         onSeek={handleSeek}
         onCloseMiniPlayer={handleCloseMiniPlayer}
         onOpenPlayingTask={openSession(activeTab === "workstation" ? "workstation" : "dashboard")}
@@ -370,9 +397,19 @@ export default function App() {
           onPause={() => setIsPlaying(false)}
           onTimeUpdate={(e) => { setCurrentTime(e.target.currentTime); playbackPositions.current[playingTask.id] = e.target.currentTime; }}
           onDurationChange={(e) => setDuration(e.target.duration)}
-          onLoadedMetadata={(e) => { const p = playbackPositions.current[playingTask.id] || 0; if (p > 0) { e.target.currentTime = p; setCurrentTime(p); } }}
-          onCanPlay={(e) => { e.target.playbackRate = playbackRate; }}
-          onError={() => setIsAudioMissing(true)}
+          onLoadedMetadata={(e) => {
+            e.target.volume = typeof volume === "number" ? volume : 1.0;
+            const p = playbackPositions.current[playingTask.id] || 0;
+            if (p > 0) { e.target.currentTime = p; setCurrentTime(p); }
+          }}
+          onCanPlay={(e) => {
+            e.target.playbackRate = playbackRate;
+            if (pendingPlayRef.current) {
+              pendingPlayRef.current = false;
+              e.target.play().catch((err) => console.warn("Audio playback failed:", err));
+            }
+          }}
+          onError={(e) => { console.warn("Audio element error:", e.currentTarget?.error); setIsAudioMissing(true); }}
           className="hidden"
         />
       )}
