@@ -143,10 +143,10 @@ export default function App() {
   }, [activeTaskId, fetchTaskDetail, setActiveTask, setIsAudioMissing]);
 
   useEffect(() => {
-    if (activeTask?.audio_url && !playingTask) {
+    if (activeTask?.audio_url && !usePlayerStore.getState().playingTask) {
       setPlayingTask(activeTask);
     }
-  }, [activeTask, playingTask, setPlayingTask]);
+  }, [activeTask, setPlayingTask]);
 
   const getAsrValidationMessage = () => {
     if (!configData) return t("无法读取系统配置数据！", "Failed to load system config!");
