@@ -1,15 +1,27 @@
-import { Library, Sliders, Settings, Cpu, Bell } from "lucide-react";
+import { Library, Sliders, Settings, Cpu, Bell, Play, Pause, X } from "lucide-react";
 import { useConfigStore } from "../store/configStore.js";
+import { usePlayerStore } from "../store/playerStore.js";
 import { useTranslation } from "../contexts/I18nContext";
+import { proxyImage } from "../constants.js";
+import { formatTime } from "../utils/format.js";
 
 export default function Sidebar({
   currentTab,
   onTabChange,
   versionInfo,
-  isConfigInvalid
+  isConfigInvalid,
+  onTogglePlay,
+  onSeek,
+  onCloseMiniPlayer,
+  onOpenPlayingTask
 }) {
   const { t } = useTranslation();
   const perfData = useConfigStore(state => state.perfData);
+  const playingTask = usePlayerStore(state => state.playingTask);
+  const isPlaying = usePlayerStore(state => state.isPlaying);
+  const currentTime = usePlayerStore(state => state.currentTime);
+  const duration = usePlayerStore(state => state.duration);
+  const pct = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
 
   const displayCpu = perfData && typeof perfData.cpu === 'number' ? Math.round(perfData.cpu) : "--";
   const displayRam = perfData && perfData.ram && typeof perfData.ram.used === 'number'
@@ -108,8 +120,58 @@ export default function Sidebar({
         </nav>
       </div>
 
-      {/* Footer System Status */}
-      <div className="border-t border-[var(--border-primary)]/40 pt-4">
+      {/* Footer Mini Player & System Status */}
+      <div className="border-t border-[var(--border-primary)]/40 pt-4 flex flex-col gap-3">
+        {playingTask && (
+          <div id="sidebar-mini-player" className="bg-[var(--bg-card)]/90 border border-[var(--border-primary)]/35 rounded-xl p-2.5 shadow-xs flex flex-col gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <button
+                type="button"
+                onClick={() => onOpenPlayingTask?.(playingTask)}
+                title={playingTask.title}
+                className="flex items-center gap-2 min-w-0 flex-1 bg-transparent border-0 p-0 text-left cursor-pointer"
+              >
+                <div className="w-8 h-8 rounded-md overflow-hidden shrink-0 bg-[var(--bg-hover)] border border-[var(--border-primary)]/20 flex items-center justify-center">
+                  {playingTask.image_url ? (
+                    <img src={proxyImage(playingTask.image_url)} alt="" referrerPolicy="no-referrer" className="w-full h-full object-cover" />
+                  ) : (
+                    <Play size={12} className="text-[var(--accent-red)]" />
+                  )}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="text-[11px] font-bold text-[var(--text-primary)] truncate leading-tight">{playingTask.title}</div>
+                  <div className="text-[9px] text-[var(--text-muted)] truncate mt-0.5">{formatTime(currentTime)} / {formatTime(duration)}</div>
+                </div>
+              </button>
+              <button
+                type="button"
+                onClick={onTogglePlay}
+                title={isPlaying ? t("暂停", "Pause") : t("播放", "Play")}
+                className="w-7 h-7 rounded-full bg-[var(--accent-red)] text-white flex items-center justify-center shrink-0 cursor-pointer border-0 hover:opacity-90"
+              >
+                {isPlaying ? <Pause size={12} /> : <Play size={12} className="ml-0.5" />}
+              </button>
+              <button
+                type="button"
+                onClick={onCloseMiniPlayer}
+                title={t("关闭播放器", "Close player")}
+                className="w-5 h-5 rounded-full text-[var(--text-muted)] hover:text-[var(--text-primary)] flex items-center justify-center shrink-0 cursor-pointer border-0 bg-transparent p-0"
+              >
+                <X size={12} />
+              </button>
+            </div>
+            <div
+              onClick={(e) => {
+                if (!duration) return;
+                const r = e.currentTarget.getBoundingClientRect();
+                onSeek?.(((e.clientX - r.left) / r.width) * duration);
+              }}
+              className="w-full h-1 bg-[var(--bg-hover)] rounded-full overflow-hidden cursor-pointer"
+            >
+              <div className="h-full bg-[var(--accent-red)] transition-all duration-100" style={{ width: `${pct}%` }} />
+            </div>
+          </div>
+        )}
         {/* Dynamic System Status */}
         <div id="telemetry-info" className="flex flex-col gap-1 bg-[var(--bg-hover)]/40 p-3 rounded-lg border border-[var(--border-primary)]/20">
           <p className="text-[10px] text-[var(--text-muted)] font-bold uppercase tracking-wider flex items-center gap-1.5">

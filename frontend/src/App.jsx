@@ -23,7 +23,7 @@ const isPlaceholder = (val) => {
 export default function App() {
   const { activeTab, setActiveTab, detailSourceTab, setDetailSourceTab, loading, setLoading, setDetailLoading, uploading, setUploading, isIngestModalOpen, setIsIngestModalOpen, setIsAudioMissing } = useUIStore();
   const { activeTaskId, setActiveTaskId, activeTask, setActiveTask, tasks, setTasks, newUrl, setNewUrl, audioSource, setAudioSource } = useTaskStore();
-  const { isPlaying, duration, setCurrentTime, setIsPlaying, setDuration, playbackRate } = usePlayerStore();
+  const { isPlaying, duration, setCurrentTime, setIsPlaying, setDuration, playbackRate, playingTask, setPlayingTask } = usePlayerStore();
   const versionInfo = useConfigStore((s) => s.versionInfo);
   const setVersionInfo = useConfigStore((s) => s.setVersionInfo);
   const configData = useConfigStore((s) => s.configData);
@@ -133,9 +133,6 @@ export default function App() {
 
   useEffect(() => {
     setIsAudioMissing(false);
-    setCurrentTime(0);
-    setDuration(0);
-    setIsPlaying(false);
     if (!activeTaskId) return void setActiveTask(null);
     fetchTaskDetail(activeTaskId);
     const id = setInterval(() => {
@@ -143,7 +140,13 @@ export default function App() {
       if (!document.hidden && cur && (isTaskActive(cur.status) || cur.restoring)) fetchTaskDetail(activeTaskId, true);
     }, 3000);
     return () => clearInterval(id);
-  }, [activeTaskId, fetchTaskDetail, setActiveTask, setCurrentTime, setDuration, setIsAudioMissing, setIsPlaying]);
+  }, [activeTaskId, fetchTaskDetail, setActiveTask, setIsAudioMissing]);
+
+  useEffect(() => {
+    if (activeTask?.audio_url && !playingTask) {
+      setPlayingTask(activeTask);
+    }
+  }, [activeTask, playingTask, setPlayingTask]);
 
   const getAsrValidationMessage = () => {
     if (!configData) return t("无法读取系统配置数据！", "Failed to load system config!");
@@ -291,17 +294,34 @@ export default function App() {
   };
 
   const togglePlay = () => {
+    if (activeTab === "detail" && activeTask?.audio_url && playingTask?.id !== activeTask.id) {
+      setPlayingTask(activeTask);
+      setCurrentTime(playbackPositions.current[activeTask.id] || 0);
+      setTimeout(() => audioPlayerRef.current?.play().catch(() => {}), 50);
+      return;
+    }
     if (!audioPlayerRef.current) return;
     if (isPlaying) audioPlayerRef.current.pause();
     else audioPlayerRef.current.play().catch(() => {});
   };
 
-  const handleProgressChange = (e) => {
-    if (!audioPlayerRef.current || !duration) return;
-    const tm = parseFloat(e.target.value);
-    audioPlayerRef.current.currentTime = tm;
-    setCurrentTime(tm);
+  const handleCloseMiniPlayer = () => {
+    audioPlayerRef.current?.pause();
+    setIsPlaying(false);
+    setPlayingTask(null);
+    setCurrentTime(0);
+    setDuration(0);
   };
+
+  const handleSeek = (tm) => {
+    if (!audioPlayerRef.current || !duration) return;
+    const clamped = Math.max(0, Math.min(duration, tm));
+    audioPlayerRef.current.currentTime = clamped;
+    setCurrentTime(clamped);
+    if (playingTask?.id) playbackPositions.current[playingTask.id] = clamped;
+  };
+
+  const handleProgressChange = (e) => handleSeek(parseFloat(e.target.value));
 
   const openSession = (source) => (task) => { setDetailSourceTab(source); setActiveTaskId(task.id); setActiveTab("detail"); };
 
@@ -313,6 +333,10 @@ export default function App() {
         currentTab={activeTab === "dashboard" ? "library" : activeTab === "workstation" ? "workstation" : activeTab === "detail" ? (detailSourceTab === "workstation" ? "workstation" : "library") : "settings"}
         onTabChange={(tab) => { setActiveTab(tab === "library" ? "dashboard" : tab === "workstation" ? "workstation" : "config"); setActiveTaskId(null); }}
         onNewSessionTrigger={() => setIsIngestModalOpen(true)}
+        onTogglePlay={togglePlay}
+        onSeek={handleSeek}
+        onCloseMiniPlayer={handleCloseMiniPlayer}
+        onOpenPlayingTask={openSession(activeTab === "workstation" ? "workstation" : "dashboard")}
       />
 
       <main className="flex-1 flex flex-col overflow-hidden bg-[var(--bg-primary)] transition-colors duration-300" id="primary-content-workspace">
@@ -337,15 +361,16 @@ export default function App() {
         )}
       </main>
 
-      {activeTab === "detail" && activeTask?.audio_url && (
+      {playingTask?.audio_url && (
         <audio
+          key={playingTask.id}
           ref={audioPlayerRef}
-          src={`${API_BASE}${activeTask.audio_url}`}
+          src={`${API_BASE}${playingTask.audio_url}`}
           onPlay={() => setIsPlaying(true)}
           onPause={() => setIsPlaying(false)}
-          onTimeUpdate={(e) => { setCurrentTime(e.target.currentTime); if (activeTaskId) playbackPositions.current[activeTaskId] = e.target.currentTime; }}
+          onTimeUpdate={(e) => { setCurrentTime(e.target.currentTime); playbackPositions.current[playingTask.id] = e.target.currentTime; }}
           onDurationChange={(e) => setDuration(e.target.duration)}
-          onLoadedMetadata={(e) => { const p = activeTaskId ? playbackPositions.current[activeTaskId] : 0; if (p > 0) { e.target.currentTime = p; setCurrentTime(p); } }}
+          onLoadedMetadata={(e) => { const p = playbackPositions.current[playingTask.id] || 0; if (p > 0) { e.target.currentTime = p; setCurrentTime(p); } }}
           onCanPlay={(e) => { e.target.playbackRate = playbackRate; }}
           onError={() => setIsAudioMissing(true)}
           className="hidden"
