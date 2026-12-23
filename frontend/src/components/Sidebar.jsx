@@ -122,9 +122,9 @@ export default function Sidebar({
 
       {/* Footer Mini Player & System Status */}
       <div className="border-t border-[var(--border-primary)]/40 pt-4 flex flex-col gap-3">
-        {playingTask && (
-          <div id="sidebar-mini-player" className="bg-[var(--bg-card)]/90 border border-[var(--border-primary)]/35 rounded-xl p-2.5 shadow-xs flex flex-col gap-2">
-            <div className="flex items-center gap-2 min-w-0">
+        <div id="sidebar-mini-player" className="bg-[var(--bg-card)]/90 border border-[var(--border-primary)]/35 rounded-xl p-2.5 shadow-xs flex flex-col gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            {playingTask ? (
               <button
                 type="button"
                 onClick={() => onOpenPlayingTask?.(playingTask)}
@@ -143,14 +143,27 @@ export default function Sidebar({
                   <div className="text-[9px] text-[var(--text-muted)] truncate mt-0.5">{formatTime(currentTime)} / {formatTime(duration)}</div>
                 </div>
               </button>
-              <button
-                type="button"
-                onClick={onTogglePlay}
-                title={isPlaying ? t("暂停", "Pause") : t("播放", "Play")}
-                className="w-7 h-7 rounded-full bg-[var(--accent-red)] text-white flex items-center justify-center shrink-0 cursor-pointer border-0 hover:opacity-90"
-              >
-                {isPlaying ? <Pause size={12} /> : <Play size={12} className="ml-0.5" />}
-              </button>
+            ) : (
+              <div className="flex items-center gap-2 min-w-0 flex-1 opacity-60">
+                <div className="w-8 h-8 rounded-md shrink-0 bg-[var(--bg-hover)] border border-[var(--border-primary)]/20 flex items-center justify-center">
+                  <Play size={12} className="text-[var(--text-muted)]" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="text-[11px] font-semibold text-[var(--text-muted)] truncate leading-tight">{t("暂无播放", "Nothing playing")}</div>
+                  <div className="text-[9px] text-[var(--text-muted)] truncate mt-0.5">00:00 / 00:00</div>
+                </div>
+              </div>
+            )}
+            <button
+              type="button"
+              disabled={!playingTask}
+              onClick={onTogglePlay}
+              title={isPlaying ? t("暂停", "Pause") : t("播放", "Play")}
+              className="w-7 h-7 rounded-full bg-[var(--accent-red)] text-white flex items-center justify-center shrink-0 cursor-pointer border-0 hover:opacity-90 disabled:opacity-35 disabled:cursor-not-allowed"
+            >
+              {isPlaying ? <Pause size={12} /> : <Play size={12} className="ml-0.5" />}
+            </button>
+            {playingTask && (
               <button
                 type="button"
                 onClick={onCloseMiniPlayer}
@@ -159,19 +172,19 @@ export default function Sidebar({
               >
                 <X size={12} />
               </button>
-            </div>
-            <div
-              onClick={(e) => {
-                if (!duration) return;
-                const r = e.currentTarget.getBoundingClientRect();
-                onSeek?.(((e.clientX - r.left) / r.width) * duration);
-              }}
-              className="w-full h-1 bg-[var(--bg-hover)] rounded-full overflow-hidden cursor-pointer"
-            >
-              <div className="h-full bg-[var(--accent-red)] transition-all duration-100" style={{ width: `${pct}%` }} />
-            </div>
+            )}
           </div>
-        )}
+          <div
+            onClick={(e) => {
+              if (!playingTask || !duration) return;
+              const r = e.currentTarget.getBoundingClientRect();
+              onSeek?.(((e.clientX - r.left) / r.width) * duration);
+            }}
+            className={`w-full h-1 bg-[var(--bg-hover)] rounded-full overflow-hidden ${playingTask && duration ? "cursor-pointer" : ""}`}
+          >
+            <div className="h-full bg-[var(--accent-red)] transition-all duration-100" style={{ width: `${playingTask ? pct : 0}%` }} />
+          </div>
+        </div>
         {/* Dynamic System Status */}
         <div id="telemetry-info" className="flex flex-col gap-1 bg-[var(--bg-hover)]/40 p-3 rounded-lg border border-[var(--border-primary)]/20">
           <p className="text-[10px] text-[var(--text-muted)] font-bold uppercase tracking-wider flex items-center gap-1.5">
