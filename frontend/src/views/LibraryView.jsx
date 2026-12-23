@@ -248,9 +248,9 @@ export default function LibraryView({ tasks, configData, onOpenSession, onJumpTo
     const msInDay = 86400000;
     const now = new Date();
     const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const start = new Date(today.getTime() - 111 * msInDay);
+    const start = new Date(today.getTime() - 83 * msInDay);
     const dayMap = {};
-    for (let i = 0; i < 112; i++) {
+    for (let i = 0; i < 84; i++) {
       const dt = new Date(start.getTime() + i * msInDay);
       dayMap[dt.toLocaleDateString()] = { count: 0, date: dt };
     }
@@ -320,7 +320,7 @@ export default function LibraryView({ tasks, configData, onOpenSession, onJumpTo
             <div className="mt-4"><AmenBreakWidget /></div>
           </div>
 
-          <div className="bg-[var(--bg-card)] border border-[var(--border-primary)]/45 rounded-xl p-6 shadow-xs flex flex-col justify-between overflow-hidden min-w-0">
+          <div className="bg-[var(--bg-card)] border border-[var(--border-primary)]/45 rounded-xl p-5 shadow-xs flex flex-col justify-between overflow-hidden min-w-0">
             <div className="flex flex-col flex-1">
               <h4 className="text-xs font-bold uppercase tracking-wider text-[var(--accent-red)] mb-2 flex items-center gap-1.5"><span className="w-1.5 h-1.5 rounded-full bg-[var(--accent-red)] animate-pulse" />{t("声音活力值", "Acoustic Energy")}</h4>
               <p className="text-[10px] text-[var(--text-muted)] font-semibold mb-4">{t("周度声音处理热力分布", "Weekly voice processing density")}</p>
