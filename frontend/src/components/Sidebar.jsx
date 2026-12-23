@@ -1,4 +1,3 @@
-import { useEffect, useState } from "react";
 import { Library, Sliders, Settings, Cpu, Bell } from "lucide-react";
 import { useConfigStore } from "../store/configStore.js";
 import { useTranslation } from "../contexts/I18nContext";
@@ -11,26 +10,11 @@ export default function Sidebar({
 }) {
   const { t } = useTranslation();
   const perfData = useConfigStore(state => state.perfData);
-  // Live simulated system stats that fluctuate slightly to feel alive and realistic!
-  const [systStats, setSystStats] = useState({ cpu: 12, ram: 2.4 });
 
-  useEffect(() => {
-    const interval = setInterval(() => {
-      setSystStats(prev => {
-        const cpuDelta = (Math.random() - 0.5) * 4;
-        const ramDelta = (Math.random() - 0.5) * 0.1;
-        const nextCpu = Math.max(5, Math.min(48, Math.round(prev.cpu + cpuDelta)));
-        const nextRam = Math.max(2.1, Math.min(3.2, parseFloat((prev.ram + ramDelta).toFixed(1))));
-        return { cpu: nextCpu, ram: nextRam };
-      });
-    }, 4000);
-    return () => clearInterval(interval);
-  }, []);
-
-  const displayCpu = perfData && typeof perfData.cpu === 'number' ? Math.round(perfData.cpu) : systStats.cpu;
+  const displayCpu = perfData && typeof perfData.cpu === 'number' ? Math.round(perfData.cpu) : "--";
   const displayRam = perfData && perfData.ram && typeof perfData.ram.used === 'number'
     ? parseFloat(perfData.ram.used.toFixed(1))
-    : systStats.ram;
+    : "--";
 
   return (
     <aside

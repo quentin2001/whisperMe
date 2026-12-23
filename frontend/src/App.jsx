@@ -24,8 +24,20 @@ export default function App() {
   const { activeTab, setActiveTab, detailSourceTab, setDetailSourceTab, loading, setLoading, setDetailLoading, uploading, setUploading, isIngestModalOpen, setIsIngestModalOpen, setIsAudioMissing } = useUIStore();
   const { activeTaskId, setActiveTaskId, activeTask, setActiveTask, tasks, setTasks, newUrl, setNewUrl, audioSource, setAudioSource } = useTaskStore();
   const { isPlaying, duration, setCurrentTime, setIsPlaying, setDuration, playbackRate } = usePlayerStore();
-  const { versionInfo, setVersionInfo, configData, setConfigData, updateConfigData, promptData, setPromptData, setPromptSaveStatus, setPerfData, setCheckingVersion, setLogs } = useConfigStore();
+  const versionInfo = useConfigStore((s) => s.versionInfo);
+  const setVersionInfo = useConfigStore((s) => s.setVersionInfo);
+  const configData = useConfigStore((s) => s.configData);
+  const setConfigData = useConfigStore((s) => s.setConfigData);
+  const updateConfigData = useConfigStore((s) => s.updateConfigData);
+  const promptData = useConfigStore((s) => s.promptData);
+  const setPromptData = useConfigStore((s) => s.setPromptData);
+  const setPromptSaveStatus = useConfigStore((s) => s.setPromptSaveStatus);
+  const setPerfData = useConfigStore((s) => s.setPerfData);
+  const setCheckingVersion = useConfigStore((s) => s.setCheckingVersion);
+  const setLogs = useConfigStore((s) => s.setLogs);
   const { t } = useTranslation();
+  const tRef = useRef(t);
+  useEffect(() => { tRef.current = t; }, [t]);
 
   const fileInputRef = useRef(null);
   const audioPlayerRef = useRef(null);
@@ -47,19 +59,19 @@ export default function App() {
           if (force) {
             await alert(
               data.has_update
-                ? t(`发现新版本 v${data.latest_version}！已为您在设置页面顶部载入更新日志。`, `New version v${data.latest_version} found! Changelog has been loaded at the top of Settings.`)
-                : t("当前已是最新版本！", "You are already on the latest version!"),
-              { variant: data.has_update ? "info" : "success", confirmText: t("好的", "OK") }
+                ? tRef.current(`发现新版本 v${data.latest_version}！已为您在设置页面顶部载入更新日志。`, `New version v${data.latest_version} found! Changelog has been loaded at the top of Settings.`)
+                : tRef.current("当前已是最新版本！", "You are already on the latest version!"),
+              { variant: data.has_update ? "info" : "success", confirmText: tRef.current("好的", "OK") }
             );
           }
         }
       }
     } catch {
-      if (force) await alert(t("检测更新失败，请稍后重试（可能触发了 GitHub API 速率限制）。", "Failed to check updates, please try again later."));
+      if (force) await alert(tRef.current("检测更新失败，请稍后重试（可能触发了 GitHub API 速率限制）。", "Failed to check updates, please try again later."));
     } finally {
       setCheckingVersion(false);
     }
-  }, [setCheckingVersion, setVersionInfo, t]);
+  }, [setCheckingVersion, setVersionInfo]);
 
   const fetchTasks = useCallback(async () => {
     try {
@@ -242,19 +254,22 @@ export default function App() {
     }
   };
 
-  const handleSaveConfig = async (e, isSilent = false) => {
+  const handleSaveConfig = useCallback(async (e, isSilent = false) => {
     e?.preventDefault?.();
-    if (configData.asr_mode === "local" && !configData.local_whisper_model_path?.trim()) {
-      if (!isSilent) await alert(t("本地 ASR 模型文件夹路径不能为空！", "Local ASR model folder path cannot be empty!"));
+    const latestConfig = useConfigStore.getState().configData;
+    if (latestConfig.asr_mode === "local" && !latestConfig.local_whisper_model_path?.trim()) {
+      if (!isSilent) await alert(tRef.current("本地 ASR 模型文件夹路径不能为空！", "Local ASR model folder path cannot be empty!"));
       return;
     }
     try {
-      const res = await fetch(`${API_BASE}/api/config`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(configData) });
-      if (res.ok && !isSilent) await alert(t("配置已成功更新！", "Configuration updated successfully!"), { variant: "success" });
+      const res = await fetch(`${API_BASE}/api/config`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(latestConfig) });
+      if (res.ok && !isSilent) await alert(tRef.current("配置已成功更新！", "Configuration updated successfully!"), { variant: "success" });
     } catch {
-      if (!isSilent) await alert(t("保存配置失败", "Failed to save configuration"));
+      if (!isSilent) await alert(tRef.current("保存配置失败", "Failed to save configuration"));
     }
-  };
+  }, []);
+
+  const handleConfigChange = useCallback((k, v) => updateConfigData({ [k]: v }), [updateConfigData]);
 
   const handleSavePrompt = async () => {
     setPromptSaveStatus("saving");
@@ -317,7 +332,7 @@ export default function App() {
           <>
             {activeTab === "dashboard" && <LibraryView tasks={tasks} configData={configData} onJumpToWorkstation={() => setActiveTab("workstation")} onNewSessionTrigger={() => setIsIngestModalOpen(true)} onOpenSession={openSession("dashboard")} onDeleteTask={handleDeleteTask} />}
             {activeTab === "workstation" && <WorkstationView onOpenSession={openSession("workstation")} onDeleteTask={handleDeleteTask} />}
-            {activeTab === "config" && <SettingsView handleConfigChange={(k, v) => updateConfigData({ [k]: v })} handleSaveConfig={handleSaveConfig} onResetData={async () => { localStorage.removeItem("whisperme_logs"); setLogs([]); setActiveTaskId(null); setActiveTab("dashboard"); }} handleSavePrompt={handleSavePrompt} handleResetPrompt={handleResetPrompt} onCheckVersion={fetchVersion} />}
+            {activeTab === "config" && <SettingsView handleConfigChange={handleConfigChange} handleSaveConfig={handleSaveConfig} onResetData={async () => { localStorage.removeItem("whisperme_logs"); setLogs([]); setActiveTaskId(null); setActiveTab("dashboard"); }} handleSavePrompt={handleSavePrompt} handleResetPrompt={handleResetPrompt} onCheckVersion={fetchVersion} />}
           </>
         )}
       </main>

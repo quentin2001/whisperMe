@@ -44,7 +44,11 @@ function SettingsDropdown({ value, options, onChange }) {
 
 export default function SettingsView({ handleConfigChange, handleSaveConfig, handleSavePrompt, handleResetPrompt, onCheckVersion }) {
   const { t } = useTranslation();
-  const { versionInfo, configData, setPromptData, promptSaveStatus, checkingVersion } = useConfigStore();
+  const versionInfo = useConfigStore((s) => s.versionInfo);
+  const configData = useConfigStore((s) => s.configData);
+  const setPromptData = useConfigStore((s) => s.setPromptData);
+  const promptSaveStatus = useConfigStore((s) => s.promptSaveStatus);
+  const checkingVersion = useConfigStore((s) => s.checkingVersion);
   const [autoSaveEnabled, setAutoSaveEnabled] = useState(true);
   const [isFlashing, setIsFlashing] = useState(true);
   const [testing, setTesting] = useState({ asr: false, llm: false });
